@@ -15,12 +15,39 @@
 | «n! — факториал» (встроенная 01) | ✓ 5040 (ждали 5040) · 39 шагов |
 | Встроенных программ в библиотеке | 6 |
 
-**Рабочие версии файлов в этом состоянии:** `core.js`, `ui.js`, `shelf.js`, `ext61-ui.js`, `ext61-regs-click.js`, `asm61.js`, `asm-editor.js`, `disasm61.js`, `ext61-boot.js`, `convert61.js`, `profiles.js`, `profiles-ui.js`, `library.js`, `library-cases.js`, `sto-fix.js`, `ext61.js`, `core-keys.js`.
-
 **Точки возврата:**
 
 - `pmk61ext` — это состояние, ветка `main`.
 - `pmk61` — сохранён как есть, ветка `main`, состояние на 29.11.2026. Не трогаем, ничего в нём не удаляем и не переписываем: это склад экспериментов и источник переноса.
+
+---
+
+## Точка 1 — 29.11.2026, ПОСЛЕ группы «свёртывание и подсветка»
+
+**Перенесено из pmk61:**
+
+| Файл | Что делает |
+|:---|:---|
+| `collapse.js` (v2) | сворачивание панелей: кнопка ▸ в шапке, состояние в localStorage `pmk61/folded` |
+| `prg-lcd.js` | в режиме ПРГ индикатор показывает три кода + адрес счётчика вместо X |
+
+**Важно:** оба файла пока НЕ подключены в `index.html` — страница работает ровно как раньше, поведение не изменилось.
+
+**Проверено:** ожидает проверки на телефоне (n! — 5040, 39 шагов).
+
+**Откат:** удалить эти два файла; поведение не изменится, так как подключения нет.
+
+---
+
+## Точка 0 — состав файлов (снимок базы)
+
+asm-editor.js, asm61.js, convert61.js, core-keys.js, core.js, disasm61.js,
+ext61-boot.js, ext61-regs-click.js, ext61-ui.js, ext61.js, guide.html,
+index.html, layout.css, library-cases.js, library.js, ping.txt,
+profiles-ui.js, profiles.js, shelf.js, sto-fix.js, task.html,
+tests-asm.html, tests-banks.html, tests-disasm.html, tests-editor.html,
+tests-ext.html, tests-library.html, tests-run.html, tests.html, ui.js,
+README.md, ВОССТАНОВЛЕНИЕ.md.
 
 ---
 
@@ -30,7 +57,7 @@
 
 | № | Группа | Файлы | Риск | Статус |
 |:---:|:---|:---|:---|:---|
-| 1 | Свёртывание и подсветка | collapse.js, prg-lcd.js | нет, пока не подключены | ожидает |
+| 1 | Свёртывание и подсветка | collapse.js, prg-lcd.js | нет, пока не подключены | ✅ перенесено |
 | 2 | Панель кодов | codes-panel.js, codes-aliases.js, codes-names-fix.js, codes-addr.js | нет, пока не подключены | ожидает |
 | 3 | Карта программы | analyze61.js, map-view.js, map-button.js, program-map.html, program-map2.html | нет, отдельные страницы | ожидает |
 | 4 | Тесты | codes-*-test.html, trace2–5.html, tests-addr/analyze/jumps/kbp/probe/trace, vo-test, err-test, nop-test, x1-test | нет, отдельные страницы | ожидает |
