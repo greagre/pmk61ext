@@ -1,5 +1,5 @@
 /* =========================================================
-   pmk61ext / map-button.js  (v5, 29.11.2026)
+   pmk61ext / map-button.js  (v6, 29.11.2026)
 
    КНОПКА «КАРТА ПРОГРАММЫ» В КАЛЬКУЛЯТОРЕ
 
@@ -20,29 +20,33 @@
    занимает в них две отдельные ячейки, и «журнальный» разворот
    испортил бы программу.
 
+   ЧТО ИЗМЕНИЛОСЬ В v6
+
+   1. В ПРАВЫЙ УГОЛ УХОДИТ ТОЛЬКО ▤. Раньше вправо уезжала вся группа
+      иконок (select получал margin-right:auto, и ☰ ◫ ▤ уезжали к краю
+      вместе). Теперь наоборот: у select отступ снят, ☰ и ◫ остаются
+      сразу после выбора модели, а правый край занимает одна кнопка
+      настройки внешнего вида через margin-left:auto.
+      Порядок: [ МК-61 ▾ ] ☰ ◫ ……… ▤
+   2. КНОПКИ ВЫТЯНУТЫ ПО ШИРИНЕ: 60×40 вместо квадрата 40×40 — в
+      полтора раза шире, чем выше, пальцем попадать проще. Скруглений
+      нет (border-radius 0). Список моделей выровнен с ними по высоте.
+   3. Версия поднята до 6.
+
    ЧТО ИЗМЕНИЛОСЬ В v5
 
-   1. Группа кнопок-иконок прижата к ПРАВОМУ краю шапки. Раньше слой
-      только переставлял ▤ последней внутри группы, а сама группа
-      оставалась слева, сразу после списка моделей: в layout.css
-      .top — обычный flex без прижатия. Теперь select получает
-      margin-right: auto, и всё, что после него (☰ ◫ ▤), уезжает
-      вправо, к самому краю. Порядок: [ МК-61 ▾ ] … ☰ ◫ ▤
-   2. Кнопки шапки — прямоугольные, без закруглений: правило бьёт
-      по .topbtn, id=themeBtn и a.topbtn внутри .top с !important
-      и перекрывает layout.css (.topbtn { border-radius: 10px }).
-      Клавиши калькулятора, вкладки и служебные кнопки не тронуты.
+   1. Группа кнопок-иконок была прижата к правому краю целиком
+      (см. п. 1 выше — в v6 это поведение отменено по просьбе).
+   2. Кнопки шапки — прямоугольные, без закруглений.
    3. Версия поднята до 5.
 
    ЧТО ИЗМЕНИЛОСЬ В v4
 
-   1. Кнопки шапки — обычные прямоугольные, без закруглений
-      (первая попытка; см. п. 1–2 выше).
+   1. Кнопки шапки — обычные прямоугольные, без закруглений.
    2. Кнопка настройки внешнего вида (▤) гарантированно стоит в самом
-      правом углу шапки, вплотную к другим кнопкам: перестановка
-      повторяется сразу после монтирования, через 300 мс и на
-      изменение разметки (MutationObserver), чтобы её не сдвинул
-      другой слой.
+      правом углу шапки: перестановка повторяется сразу после
+      монтирования, через 300 мс и на изменение разметки
+      (MutationObserver), чтобы её не сдвинул другой слой.
 
    ЧТО ИЗМЕНИЛОСЬ В v3
 
@@ -73,14 +77,14 @@
 
    ПОДКЛЮЧЕНИЕ (одна строка, последней в списке скриптов):
 
-     <script src="map-button.js?v=5"></script>
+     <script src="map-button.js?v=6"></script>
 
    Ставится ПОСЛЕ collapse.js: слой работает поверх готовой разметки.
    ========================================================= */
 (function (global) {
   'use strict';
 
-  var VERSION = 5;
+  var VERSION = 6;
   var PAGE = 'program-map.html';
   var NOP = 0x54;
   var BTN_ID = 'mapBtn';
@@ -164,12 +168,16 @@
     say('Не удалось открыть карту: ' + url);
   }
 
-  /* Оформление шапки:
-     — кнопки прямоугольные, без скруглений (перекрываем layout.css);
-     — группа иконок прижата к правому краю через margin-right: auto
-       у списка моделей: всё, что идёт после него, уезжает вправо.
-     Правило бьёт только по .top, поэтому клавиши калькулятора,
-     вкладки и служебные кнопки остаются как были. */
+  /* Оформление шапки (v6):
+
+     — кнопки вытянуты по ширине: 60 × 40, без скруглений.
+       layout.css задаёт квадрат со border-radius 10px, поэтому
+       перекрываем с !important, но только внутри .top: клавиши
+       калькулятора, вкладки и служебные кнопки не тронуты;
+     — правый край занимает ОДНА кнопка ▤: у select снят
+       margin-right:auto, поэтому ☰ и ◫ остаются рядом с выбором
+       модели, а ▤ уезжает вправо своим margin-left:auto;
+     — список моделей выровнен с кнопками по высоте. */
   function squareTop() {
     if (typeof document === 'undefined') return;
     var st = document.getElementById(STYLE_ID);
@@ -179,17 +187,34 @@
       (document.head || document.documentElement).appendChild(st);
     }
     st.textContent =
-      '.top { flex-wrap: nowrap; }' +
-      '.top > select { margin-right: auto !important; }' +
+      '.top { flex-wrap: nowrap; align-items: center; gap: 6px; }' +
+      '.top > select {' +
+      ' margin-right: 0 !important;' +
+      ' height: 40px !important;' +
+      ' box-sizing: border-box;' +
+      ' }' +
       '.top > .topbtn, .top > a.topbtn, .top > #themeBtn {' +
       ' border-radius: 0 !important;' +
       ' -webkit-border-radius: 0 !important;' +
-      ' }';
+      ' width: 60px !important;' +
+      ' min-width: 60px !important;' +
+      ' height: 40px !important;' +
+      ' padding: 0 !important;' +
+      ' box-sizing: border-box;' +
+      ' }' +
+      '.top > [data-theme-last="1"] { margin-left: auto !important; }';
   }
 
-  /* Значок настройки внешнего вида — в крайний правый угол шапки.
-     Ищем по значку, а не по id: разметка шапки может поменяться,
-     а значок ▤ остаётся узнаваемым. */
+  /* Забираем у всех кнопок шапки автоотступ, чтобы вправо тянулась
+     только одна — кнопка настройки внешнего вида ▤. */
+  function clearAuto(host) {
+    var bs = host.querySelectorAll('button, select');
+    for (var i = 0; i < bs.length; i++) {
+      bs[i].style.marginLeft = '';
+      bs[i].removeAttribute('data-theme-last');
+    }
+  }
+
   function themeLast(host) {
     if (!host) return;
     var btns = host.querySelectorAll('button');
@@ -200,7 +225,18 @@
       var t = (b.textContent || '').replace(/\s+/g, '');
       if (b.id === 'themeBtn' || t === ICON_THEME) { cand = b; break; }
     }
-    if (cand && host.lastElementChild !== cand) host.appendChild(cand);
+    if (!cand) return;
+
+    /* ▤ — последняя в шапке и единственная с автоотступом слева,
+       поэтому она и только она упирается в правый край. */
+    clearAuto(host);
+    if (host.lastElementChild !== cand) host.appendChild(cand);
+    cand.setAttribute('data-theme-last', '1');
+    cand.style.marginLeft = 'auto';
+
+    /* Список моделей больше не тянет группу вправо. */
+    var sel = host.querySelector('select');
+    if (sel) sel.style.marginRight = '';
   }
 
   function mount() {
@@ -223,6 +259,8 @@
         try { openMap(); } catch (e) { /* молча */ }
       });
 
+      /* ◫ ставится сразу после библиотеки ☰ — обе остаются рядом
+         с выбором модели, в левой части шапки. */
       if (shelf && shelf.parentNode === host) {
         host.insertBefore(b, shelf.nextSibling);
       } else {
