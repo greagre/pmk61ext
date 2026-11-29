@@ -1,18 +1,13 @@
 /* =========================================================
-   pmk61ext / map-button.js  (v6, 29.11.2026)
+   pmk61ext / map-button.js  (v7, 29.11.2026)
 
    КНОПКА «КАРТА ПРОГРАММЫ» В КАЛЬКУЛЯТОРЕ
 
    ЗАЧЕМ
 
    Карта программы (Схема, Листинг, «Скопировать граф для чата») живёт
-   в program-map.html — страница перенесена в pmk61ext из pmk61 один
-   в один, вместе с map-view.js (v14), analyze61.js, codes-addr.js,
-   disasm61.js и shelf.js.
-
-   Слой добавляет в шапку калькулятора кнопку ◫ рядом с библиотекой ☰.
-   По нажатию он берёт программу ИЗ ПАМЯТИ калькулятора и открывает
-   карту сразу с ней:
+   в program-map.html. Слой добавляет в шапку кнопку ◫ и по нажатию
+   открывает карту сразу с программой ИЗ ПАМЯТИ калькулятора:
 
      program-map.html?code=01 02 51 00 00&fix=0
 
@@ -20,49 +15,45 @@
    занимает в них две отдельные ячейки, и «журнальный» разворот
    испортил бы программу.
 
-   ЧТО ИЗМЕНИЛОСЬ В v6
+   ЧТО ИЗМЕНИЛОСЬ В v7 (и зачем)
 
-   1. В ПРАВЫЙ УГОЛ УХОДИТ ТОЛЬКО ▤. Раньше вправо уезжала вся группа
-      иконок (select получал margin-right:auto, и ☰ ◫ ▤ уезжали к краю
-      вместе). Теперь наоборот: у select отступ снят, ☰ и ◫ остаются
-      сразу после выбора модели, а правый край занимает одна кнопка
-      настройки внешнего вида через margin-left:auto.
-      Порядок: [ МК-61 ▾ ] ☰ ◫ ……… ▤
-   2. КНОПКИ ВЫТЯНУТЫ ПО ШИРИНЕ: 60×40 вместо квадрата 40×40 — в
-      полтора раза шире, чем выше, пальцем попадать проще. Скруглений
-      нет (border-radius 0). Список моделей выровнен с ними по высоте.
-   3. Версия поднята до 6.
+   СЛОЙ БОЛЬШЕ НЕ ЗАНИМАЕТСЯ ШАПКОЙ. Из него ушли:
+     — вставка <style> с размерами и формой кнопок;
+     — перестановка ▤ в правый угол (themeLast);
+     — снятие автоотступов со всех кнопок подряд (clearAuto).
 
-   ЧТО ИЗМЕНИЛОСЬ В v5
+   Всё это переехало в topbar.js + topbar.css, где панель описана
+   СПИСКОМ:
 
-   1. Группа кнопок-иконок была прижата к правому краю целиком
-      (см. п. 1 выше — в v6 это поведение отменено по просьбе).
-   2. Кнопки шапки — прямоугольные, без закруглений.
-   3. Версия поднята до 5.
+     { id: 'shelfOpen', side: 'left',  icon: '☰' }
+     { id: 'mapBtn',    side: 'left',  icon: '◫' }
+     { id: 'themeBtn',  side: 'right', icon: '▤' }
 
-   ЧТО ИЗМЕНИЛОСЬ В v4
+   Отсюда три выгоды:
+     1. новая кнопка в шапке — одна строка в TOPBAR, а не правка
+        этого файла и не перезапись index.html;
+     2. размеры кнопок (высота, растяжение в длину, отсутствие
+        скруглений) заданы в одном месте — topbar.css, переменными
+        --tb-h и --tb-ratio;
+     3. правый край занимает только та кнопка, у которой в списке
+        side: 'right'. Сейчас это ▤.
 
-   1. Кнопки шапки — обычные прямоугольные, без закруглений.
-   2. Кнопка настройки внешнего вида (▤) гарантированно стоит в самом
-      правом углу шапки: перестановка повторяется сразу после
-      монтирования, через 300 мс и на изменение разметки
-      (MutationObserver), чтобы её не сдвинул другой слой.
+   Этот слой теперь делает ровно одно: создаёт кнопку ◫ (если её нет),
+   вешает обработчик и просит topbar.js расставить всё по местам.
+   Если тега topbar.js в разметке нет — слой подгрузит его сам,
+   поэтому кнопка работает и без правки index.html.
 
-   ЧТО ИЗМЕНИЛОСЬ В v3
+   ЧТО БЫЛО В v6
 
-   1. Переход в том же окне через location.assign вместо
-      window.open(url, '_blank'). На телефоне всплывающее окно часто
-      глушится браузером, и кнопка выглядела «мёртвой»: нажатие есть,
-      перехода нет. Возврат — ссылкой «← к калькулятору» на карте.
-   2. Если память пуста или недоступна, страница карты всё равно
-      открывается (без кодов) — кнопка больше не молчит.
+   Правый угол занимала одна ▤ (у select снят margin-right:auto),
+   ☰ и ◫ оставались рядом с выбором модели, кнопки были 60×40 без
+   скруглений, список моделей выровнен по высоте.
 
-   ЧТО ИЗМЕНИЛОСЬ В v2
+   ЧТО БЫЛО В v3
 
-   1. PAGE: было program-map2.html, стало program-map.html —
-      страница карты в pmk61ext теперь одна, как в pmk61.
-   2. Шапка: значок настройки внешнего вида (▤) переставляется
-      в самый правый угол, после ☰ и ◫.
+   Переход в том же окне (location.assign), а не через window.open:
+   на телефоне всплывающее окно глушится, и кнопка выглядела мёртвой.
+   Если память пуста — карта всё равно открывается, без кодов.
 
    ЧТО БЕРЁТ ИЗ ПАМЯТИ
 
@@ -70,27 +61,25 @@
      MKAsmEditor.toFlat(ST.prog)    — плоский список всех страниц
      MKCodePanel.memCodes(flat)     — обрезка хвоста К НОП (0x54)
 
-   Если MKAsmEditor или MKCodePanel ещё не загрузились, работает
-   собственный запасной путь с теми же правилами: программа
-   разворачивается в плоский вид, а хвост пустых шагов отрезается.
-   Порядок скриптов в index.html менять не надо.
+   Если этих слоёв ещё нет — работает запасной путь с теми же
+   правилами, порядок скриптов менять не надо.
 
-   ПОДКЛЮЧЕНИЕ (одна строка, последней в списке скриптов):
+   ПОДКЛЮЧЕНИЕ:
 
-     <script src="map-button.js?v=6"></script>
+     <script src="map-button.js?v=7"></script>
+     <script src="topbar.js?v=1"></script>
 
-   Ставится ПОСЛЕ collapse.js: слой работает поверх готовой разметки.
+   topbar.js можно не указывать — слой подгрузит его сам.
    ========================================================= */
 (function (global) {
   'use strict';
 
-  var VERSION = 6;
+  var VERSION = 7;
   var PAGE = 'program-map.html';
   var NOP = 0x54;
   var BTN_ID = 'mapBtn';
-  var STYLE_ID = 'mapSqStyle';
   var ICON = '◫';
-  var ICON_THEME = '▤';
+  var TOPBAR_SRC = 'topbar.js?v=1';
 
   function hex2(n) {
     var s = ((Number(n) | 0) & 255).toString(16).toUpperCase();
@@ -168,122 +157,63 @@
     say('Не удалось открыть карту: ' + url);
   }
 
-  /* Оформление шапки (v6):
-
-     — кнопки вытянуты по ширине: 60 × 40, без скруглений.
-       layout.css задаёт квадрат со border-radius 10px, поэтому
-       перекрываем с !important, но только внутри .top: клавиши
-       калькулятора, вкладки и служебные кнопки не тронуты;
-     — правый край занимает ОДНА кнопка ▤: у select снят
-       margin-right:auto, поэтому ☰ и ◫ остаются рядом с выбором
-       модели, а ▤ уезжает вправо своим margin-left:auto;
-     — список моделей выровнен с кнопками по высоте. */
-  function squareTop() {
+  /* ── Связь с верхней панелью ─────────────────────────────────
+     Шапкой владеет topbar.js. Здесь только просьба «расставь всё
+     по местам» и, на случай если тега в разметке нет, — подгрузка
+     самого модуля панели. */
+  function askTopbar() {
+    if (global.MKTopbar && typeof global.MKTopbar.apply === 'function') {
+      try { global.MKTopbar.apply(); } catch (e) { /* молча */ }
+      return;
+    }
     if (typeof document === 'undefined') return;
-    var st = document.getElementById(STYLE_ID);
-    if (!st) {
-      st = document.createElement('style');
-      st.id = STYLE_ID;
-      (document.head || document.documentElement).appendChild(st);
-    }
-    st.textContent =
-      '.top { flex-wrap: nowrap; align-items: center; gap: 6px; }' +
-      '.top > select {' +
-      ' margin-right: 0 !important;' +
-      ' height: 40px !important;' +
-      ' box-sizing: border-box;' +
-      ' }' +
-      '.top > .topbtn, .top > a.topbtn, .top > #themeBtn {' +
-      ' border-radius: 0 !important;' +
-      ' -webkit-border-radius: 0 !important;' +
-      ' width: 60px !important;' +
-      ' min-width: 60px !important;' +
-      ' height: 40px !important;' +
-      ' padding: 0 !important;' +
-      ' box-sizing: border-box;' +
-      ' }' +
-      '.top > [data-theme-last="1"] { margin-left: auto !important; }';
+    if (document.querySelector('script[data-topbar]')) return;
+
+    var s = document.createElement('script');
+    s.src = TOPBAR_SRC;
+    s.setAttribute('data-topbar', '1');
+    s.onload = function () {
+      if (global.MKTopbar && typeof global.MKTopbar.apply === 'function') {
+        try { global.MKTopbar.apply(); } catch (e) { /* молча */ }
+      }
+    };
+    (document.head || document.documentElement).appendChild(s);
   }
 
-  /* Забираем у всех кнопок шапки автоотступ, чтобы вправо тянулась
-     только одна — кнопка настройки внешнего вида ▤. */
-  function clearAuto(host) {
-    var bs = host.querySelectorAll('button, select');
-    for (var i = 0; i < bs.length; i++) {
-      bs[i].style.marginLeft = '';
-      bs[i].removeAttribute('data-theme-last');
+  function makeButton(host) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'topbtn';
+    b.id = BTN_ID;
+    b.setAttribute('data-mapbtn', '1');
+    b.setAttribute('data-side', 'left');
+    b.title = 'Карта программы: схема, листинг и граф для чата';
+    b.textContent = ICON;
+    b.addEventListener('click', function () {
+      try { openMap(); } catch (e) { /* молча */ }
+    });
+
+    /* Сначала просим панель: она знает, где кнопке место. */
+    askTopbar();
+
+    /* Если панели так и нет — минимальный запасной путь:
+       ◫ встаёт сразу после библиотеки ☰. */
+    var shelf = document.getElementById('shelfOpen');
+    if (shelf && shelf.parentNode === host) {
+      host.insertBefore(b, shelf.nextSibling);
+    } else {
+      host.appendChild(b);
     }
-  }
-
-  function themeLast(host) {
-    if (!host) return;
-    var btns = host.querySelectorAll('button');
-    var cand = null;
-    for (var i = 0; i < btns.length; i++) {
-      var b = btns[i];
-      if (b.id === BTN_ID) continue;
-      var t = (b.textContent || '').replace(/\s+/g, '');
-      if (b.id === 'themeBtn' || t === ICON_THEME) { cand = b; break; }
-    }
-    if (!cand) return;
-
-    /* ▤ — последняя в шапке и единственная с автоотступом слева,
-       поэтому она и только она упирается в правый край. */
-    clearAuto(host);
-    if (host.lastElementChild !== cand) host.appendChild(cand);
-    cand.setAttribute('data-theme-last', '1');
-    cand.style.marginLeft = 'auto';
-
-    /* Список моделей больше не тянет группу вправо. */
-    var sel = host.querySelector('select');
-    if (sel) sel.style.marginRight = '';
+    return b;
   }
 
   function mount() {
-    squareTop();
+    var host = document.querySelector('.top');
+    if (!host) return false;
 
-    if (!document.getElementById(BTN_ID) && !document.querySelector('[data-mapbtn]')) {
-      var shelf = document.getElementById('shelfOpen');
-      var host = document.querySelector('.top') ||
-                 (shelf && shelf.parentNode) || null;
-      if (!host) return false;
+    if (!document.getElementById(BTN_ID)) makeButton(host);
 
-      var b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'topbtn';
-      b.id = BTN_ID;
-      b.setAttribute('data-mapbtn', '1');
-      b.title = 'Карта программы: схема, листинг и граф для чата';
-      b.textContent = ICON;
-      b.addEventListener('click', function () {
-        try { openMap(); } catch (e) { /* молча */ }
-      });
-
-      /* ◫ ставится сразу после библиотеки ☰ — обе остаются рядом
-         с выбором модели, в левой части шапки. */
-      if (shelf && shelf.parentNode === host) {
-        host.insertBefore(b, shelf.nextSibling);
-      } else {
-        host.appendChild(b);
-      }
-    }
-
-    var host2 = document.querySelector('.top');
-    themeLast(host2);
-
-    /* Ещё две проверки: разметку шапки мог перестроить другой слой
-       уже после нас — возвращаем ▤ в правый угол. */
-    if (host2) {
-      setTimeout(function () { themeLast(host2); }, 300);
-      if (global.MutationObserver && !global.__mapBtnObs) {
-        try {
-          global.__mapBtnObs = new global.MutationObserver(function () {
-            themeLast(document.querySelector('.top'));
-          });
-          global.__mapBtnObs.observe(host2, { childList: true });
-        } catch (e4) { /* молча */ }
-      }
-    }
+    askTopbar();
 
     if (global.MKUI && typeof global.MKUI.hint === 'function' && !global.__mapBtnHint) {
       global.__mapBtnHint = true;
@@ -311,8 +241,7 @@
     buildUrl: buildUrl,
     open: openMap,
     mount: mount,
-    themeLast: themeLast,
-    squareTop: squareTop
+    topbar: askTopbar
   };
 
   if (typeof document !== 'undefined') {
