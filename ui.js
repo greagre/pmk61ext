@@ -49,6 +49,22 @@
       used = lastStep()+1: короткая программа после прогона до шага 50
       показывала «занято 51».
 
+   ПРАВКА v5 (30.11.2026) — вспышка нажатия клавиш:
+
+   1. renderKeys больше НЕ пересоздаёт кнопки на каждый щелчок. Раньше
+      вызов был el.keys.innerHTML = '' и новые 42 кнопки в каждом render():
+      браузер не успевал показать :active, и нажатие визуально не
+      чувствовалось — ни в «Работе», ни в «Учёбе», ни на одной вкладке.
+
+   2. Клавиатура пересобирается только если сменилась модель, слой
+      (main / f / k) или число клавиш в раскладке. В остальных случаях
+      обновляется ТОЛЬКО класс «on» у кнопок f и k.
+
+   3. Вспышка ставится классом .hit на pointerdown (палец опустился)
+      и снимается через FLASH_MS таймером. Стиль .hit внедряется из
+      этого же файла, поэтому правка живёт в одном месте и не требует
+      ни layout.css, ни новых подключений в index.html.
+
    Два режима:
      work  — «Работа»: корпус, дисплей, клавиатура, Пуск/Сброс.
      study — «Учёба»: плюс четыре вкладки
@@ -72,6 +88,9 @@
   var NAME_KEY = 'pmk61/progmeta/';
   var RUN_LIMIT = 20000;
   var LOG_MAX = 100;
+
+  /* Сколько миллисекунд держится вспышка нажатия. */
+  var FLASH_MS = 140;
 
   /* Префикс двухбайтных команд расширения. */
   var EXT_PREFIX = 0xF0;
@@ -116,6 +135,15 @@
     progTagNum: document.getElementById('progTagNum'),
     progTagName: document.getElementById('progTagName')
   };
+
+  /* Стиль вспышки. Внедряется из кода: правка остаётся в одном файле. */
+  (function () {
+    var st = document.createElement('style');
+    st.textContent =
+      '.key.hit{transform:translateY(2px);filter:brightness(.82);' +
+      'box-shadow:0 0 0 var(--key-shadow),inset 0 1px 0 rgba(255,255,255,.35)}';
+    document.head.appendChild(st);
+  })();
 
   var profile = null;
   var core = null;
@@ -421,20 +449,64 @@
     }
   }
 
+  /* ---------- клавиатура ----------
+     v5: кнопки пересобираются ТОЛЬКО при смене модели, слоя или
+     размера раскладки. Раньше renderKeys делала el.keys.innerHTML = ''
+     на каждый щелчок — новый элемент не успевал получить :active,
+     и нажатие не было видно ни на одной вкладке. */
+  var keysKey = '';
+  var keyNodes = [];
+
+  function isPref(k, layer) {
+    return (k.a === 'pref-f' && layer === 'f') || (k.a === 'pref-k' && layer === 'k');
+  }
+
+  /* Подсветка нажатой клавиши без перерисовки кнопки. */
+  function flashKey(b) {
+    if (!b || !b.classList) return;
+    b.classList.add('hit');
+    if (b._hitT) clearTimeout(b._hitT);
+    b._hitT = setTimeout(function () {
+      b._hitT = null;
+      b.classList.remove('hit');
+    }, FLASH_MS);
+  }
+
   function renderKeys() {
     var layer = core.ST.layer || 'main';
     var keys = (profile.layers[layer] || profile.layers.main);
+    var key = (el.model.value || '') + '|' + layer + '|' + keys.length;
+
+    /* Раскладка та же — только обновляем подсветку слоя f / k. */
+    if (key === keysKey && keyNodes.length === keys.length) {
+      for (var j = 0; j < keys.length; j++) {
+        var on = isPref(keys[j], layer);
+        if (keyNodes[j].classList.contains('on') !== on) {
+          keyNodes[j].classList.toggle('on', on);
+        }
+      }
+      return;
+    }
+
+    keysKey = key;
+    keyNodes = [];
     el.keys.innerHTML = '';
     keys.forEach(function (k) {
       var b = document.createElement('button');
       b.type = 'button';
       b.className = 'key' + (k.cls ? ' ' + k.cls : '');
-      if ((k.a === 'pref-f' && layer === 'f') || (k.a === 'pref-k' && layer === 'k')) {
-        b.classList.add('on');
-      }
+      if (isPref(k, layer)) b.classList.add('on');
       b.textContent = k.t;
-      b.addEventListener('click', function () { press(k); });
+      /* pointerdown — палец опустился, вспышка сразу видна;
+         click — отпустил, команда выполняется, вспышка держится FLASH_MS. */
+      b.addEventListener('pointerdown', function () { flashKey(b); });
+      b.addEventListener('touchstart', function () { flashKey(b); }, { passive: true });
+      b.addEventListener('click', function () {
+        flashKey(b);
+        press(k);
+      });
       el.keys.appendChild(b);
+      keyNodes.push(b);
     });
   }
 
