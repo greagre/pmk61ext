@@ -1,5 +1,5 @@
 /* =========================================================
-   pmk61ext / map-button.js  (v3, 29.11.2026)
+   pmk61ext / map-button.js  (v4, 29.11.2026)
 
    КНОПКА «КАРТА ПРОГРАММЫ» В КАЛЬКУЛЯТОРЕ
 
@@ -20,6 +20,20 @@
    занимает в них две отдельные ячейки, и «журнальный» разворот
    испортил бы программу.
 
+   ЧТО ИЗМЕНИЛОСЬ В v4
+
+   1. Кнопки шапки — обычные прямоугольные, без закруглений:
+      layout.css задаёт .topbtn { border-radius: 10px }, и шапка
+      выглядела «круглой». Слой вставляет своё правило с !important
+      только для кнопок внутри .top — остальные кнопки калькулятора
+      не тронуты.
+   2. Кнопка настройки внешнего вида (▤) гарантированно стоит в самом
+      правом углу шапки, вплотную к другим кнопкам: перестановка
+      повторяется сразу после монтирования, через 300 мс и на
+      изменение разметки (MutationObserver), чтобы её не сдвинул
+      другой слой.
+   3. Версия поднята до 4.
+
    ЧТО ИЗМЕНИЛОСЬ В v3
 
    1. Переход в том же окне через location.assign вместо
@@ -28,8 +42,6 @@
       перехода нет. Возврат — ссылкой «← к калькулятору» на карте.
    2. Если память пуста или недоступна, страница карты всё равно
       открывается (без кодов) — кнопка больше не молчит.
-   3. Версия поднята до 3, чтобы браузер не взял старую копию
-      из кэша (в index.html номер тоже надо поднять: ?v=3).
 
    ЧТО ИЗМЕНИЛОСЬ В v2
 
@@ -52,17 +64,18 @@
 
    ПОДКЛЮЧЕНИЕ (одна строка, последней в списке скриптов):
 
-     <script src="map-button.js?v=3"></script>
+     <script src="map-button.js?v=4"></script>
 
    Ставится ПОСЛЕ collapse.js: слой работает поверх готовой разметки.
    ========================================================= */
 (function (global) {
   'use strict';
 
-  var VERSION = 3;
+  var VERSION = 4;
   var PAGE = 'program-map.html';
   var NOP = 0x54;
   var BTN_ID = 'mapBtn';
+  var STYLE_ID = 'mapSqStyle';
   var ICON = '◫';
   var ICON_THEME = '▤';
 
@@ -142,6 +155,24 @@
     say('Не удалось открыть карту: ' + url);
   }
 
+  /* Кнопки шапки — обычные прямоугольные, без закруглений.
+     Правило бьёт только по .top, поэтому клавиши калькулятора,
+     вкладки и служебные кнопки остаются как были. */
+  function squareTop() {
+    if (typeof document === 'undefined') return;
+    var st = document.getElementById(STYLE_ID);
+    if (!st) {
+      st = document.createElement('style');
+      st.id = STYLE_ID;
+      (document.head || document.documentElement).appendChild(st);
+    }
+    st.textContent =
+      '.top > .topbtn, .top > a.topbtn {' +
+      ' border-radius: 0 !important;' +
+      ' -webkit-border-radius: 0 !important;' +
+      ' }';
+  }
+
   /* Значок настройки внешнего вида — в крайний правый угол шапки.
      Ищем по значку, а не по id: разметка шапки может поменяться,
      а значок ▤ остаётся узнаваемым. */
@@ -159,6 +190,8 @@
   }
 
   function mount() {
+    squareTop();
+
     if (!document.getElementById(BTN_ID) && !document.querySelector('[data-mapbtn]')) {
       var shelf = document.getElementById('shelfOpen');
       var host = document.querySelector('.top') ||
@@ -186,6 +219,20 @@
     var host2 = document.querySelector('.top');
     themeLast(host2);
 
+    /* Ещё две проверки: разметку шапки мог перестроить другой слой
+       уже после нас — возвращаем ▤ в правый угол. */
+    if (host2) {
+      setTimeout(function () { themeLast(host2); }, 300);
+      if (global.MutationObserver && !global.__mapBtnObs) {
+        try {
+          global.__mapBtnObs = new global.MutationObserver(function () {
+            themeLast(document.querySelector('.top'));
+          });
+          global.__mapBtnObs.observe(host2, { childList: true });
+        } catch (e4) { /* молча */ }
+      }
+    }
+
     if (global.MKUI && typeof global.MKUI.hint === 'function' && !global.__mapBtnHint) {
       global.__mapBtnHint = true;
       try {
@@ -212,7 +259,8 @@
     buildUrl: buildUrl,
     open: openMap,
     mount: mount,
-    themeLast: themeLast
+    themeLast: themeLast,
+    squareTop: squareTop
   };
 
   if (typeof document !== 'undefined') {
