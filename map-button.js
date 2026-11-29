@@ -1,29 +1,32 @@
 /* =========================================================
-   pmk61ext / map-button.js  (v1, перенос из pmk61, 29.11.2026)
+   pmk61ext / map-button.js  (v2, 29.11.2026)
 
    КНОПКА «КАРТА ПРОГРАММЫ» В КАЛЬКУЛЯТОРЕ
 
    ЗАЧЕМ
 
-   Страницы карты (Схема, Листинг, «Скопировать граф для чата») уже
-   сделаны в program-map2.html, но открыть их из калькулятора было
-   нечем: приходилось помнить адрес и вставлять коды руками.
+   Карта программы (Схема, Листинг, «Скопировать граф для чата») живёт
+   в program-map.html — страница перенесена в pmk61ext из pmk61 один
+   в один, вместе с map-view.js (v14), analyze61.js, codes-addr.js,
+   disasm61.js и shelf.js.
 
    Слой добавляет в шапку калькулятора кнопку ◫ рядом с библиотекой ☰.
    По нажатию он берёт программу ИЗ ПАМЯТИ калькулятора и открывает
    карту сразу с ней:
 
-     program-map2.html?code=01 02 51 00 00&fix=0
+     program-map.html?code=01 02 51 00 00&fix=0
 
    ?fix=0 — потому что коды из памяти уже полные: адрес перехода
    занимает в них две отдельные ячейки, и «журнальный» разворот
    испортил бы программу.
 
-   ОТЛИЧИЕ ОТ pmk61 (единственное)
+   ЧТО ИЗМЕНИЛОСЬ В v2
 
-   В pmk61 кнопка открывала program-map.html. В pmk61ext страницы
-   program-map.html нет — карта живёт в program-map2.html, поэтому
-   PAGE изменён. Всё остальное перенесено без правок.
+   1. PAGE: было program-map2.html, стало program-map.html —
+      страница карты в pmk61ext теперь одна, как в pmk61.
+   2. Шапка: значок настройки внешнего вида (▤) переставляется
+      в самый правый угол, после ☰ и ◫.
+      Порядок кнопок:  Модель ▾   ☰   ◫   ▤
 
    ЧТО БЕРЁТ ИЗ ПАМЯТИ
 
@@ -40,23 +43,25 @@
 
    ui.js — 40 000 знаков, он пишется файлом целиком и синхронизируется
    с pmk52. Одна кнопка не стоит перезаписи такой страницы. Слой ничего
-   не переписывает: он находит .top и #shelfOpen и вставляет свой узел.
+   не переписывает: он находит .top и #shelfOpen, вставляет свой узел
+   и переставляет узел темы.
    Снимается удалением одной строки подключения из index.html.
 
    ПОДКЛЮЧЕНИЕ (одна строка, последней в списке скриптов):
 
-     <script src="map-button.js?v=1"></script>
+     <script src="map-button.js?v=2"></script>
 
    Ставится ПОСЛЕ collapse.js: слой работает поверх готовой разметки.
    ========================================================= */
 (function (global) {
   'use strict';
 
-  var VERSION = 1;
-  var PAGE = 'program-map2.html';
+  var VERSION = 2;
+  var PAGE = 'program-map.html';
   var NOP = 0x54;
   var BTN_ID = 'mapBtn';
   var ICON = '◫';
+  var ICON_THEME = '▤';
 
   function hex2(n) {
     var s = ((Number(n) | 0) & 255).toString(16).toUpperCase();
@@ -136,6 +141,22 @@
     }
   }
 
+  /* Значок настройки внешнего вида — в крайний правый угол шапки.
+     Ищем по значку, а не по id: разметка шапки может поменяться,
+     а значок ▤ остаётся узнаваемым. */
+  function themeLast(host) {
+    if (!host) return;
+    var btns = host.querySelectorAll('button');
+    var cand = null;
+    for (var i = 0; i < btns.length; i++) {
+      var b = btns[i];
+      if (b.id === BTN_ID) continue;
+      var t = (b.textContent || '').replace(/\s+/g, '');
+      if (b.id === 'themeBtn' || t === ICON_THEME) { cand = b; break; }
+    }
+    if (cand && host.lastElementChild !== cand) host.appendChild(cand);
+  }
+
   function mount() {
     if (!document.getElementById(BTN_ID) && !document.querySelector('[data-mapbtn]')) {
       var shelf = document.getElementById('shelfOpen');
@@ -162,6 +183,9 @@
       }
     }
 
+    var host2 = document.querySelector('.top');
+    themeLast(host2);
+
     /* Подсказку в строке состояния ставим один раз: кнопка на виду,
        но что она делает — по значку не угадать. */
     if (global.MKUI && typeof global.MKUI.hint === 'function' && !global.__mapBtnHint) {
@@ -185,10 +209,12 @@
 
   global.MKMapButton = {
     version: VERSION,
+    page: PAGE,
     codes: codes,
     buildUrl: buildUrl,
     open: openMap,
-    mount: mount
+    mount: mount,
+    themeLast: themeLast
   };
 
   if (typeof document !== 'undefined') {
