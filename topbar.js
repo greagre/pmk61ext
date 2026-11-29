@@ -1,25 +1,23 @@
-/* topbar.js — верхняя панель калькулятора собирается из списка кнопок.
+/* topbar.js — верхняя панель калькулятора pmk61ext.
 
-   Как добавить новую кнопку:
-     1. кнопка появляется в разметке или её создаёт свой слой
-        (как map-button.js создаёт ◫);
-     2. в TOPBAR ниже добавляется строка { id, side, icon, title };
-     3. всё. Порядок, размер, выравнивание возьмутся отсюда,
-        index.html и layout.css править не нужно.
+   Кнопки шапки описываются списком TOPBAR, а не кодом.
+   Чтобы добавить кнопку, допиши одну строку:
 
-   side: 'left'  — сразу после выбора модели, в порядке строк TOPBAR;
-         'right' — к правому краю, последней.
-   icon: значок; ставится всегда, чтобы кнопка не оставалась пустой.
-   title: подсказка при долгом нажатии.
+     { id: 'queueBtn', side: 'right', icon: '⌛', title: 'Очередь' },
 
-   Слой не пересобирает панель заново, а только переставляет готовые
-   элементы: обработчики, которые навесили другие слои (тема, карта,
-   библиотека), остаются живыми.
-*/
+   id    — id кнопки в разметке. Если кнопки ещё нет, её создаёт
+           тот слой, которому она принадлежит (например, кнопку ◫
+           создаёт map-button.js), а этот файл только расставляет.
+   side  — 'left'  : сразу после выбора модели, в порядке списка,
+           'right' : к правому краю, последней в шапке.
+   icon  — подпись на кнопке (ставится, если кнопка пустая).
+   title — подсказка, показывается долгим нажатием.
+
+   Размеры и форму кнопки берут из topbar.css — здесь их нет.
+   Повторный вызов safe: расстановка идемпотентна. */
+
 (function () {
   'use strict';
-
-  var CSS = 'topbar.css?v=1';
 
   var TOPBAR = [
     { id: 'shelfOpen', side: 'left',  icon: '☰', title: 'Библиотека программ' },
@@ -27,83 +25,61 @@
     { id: 'themeBtn',  side: 'right', icon: '▤', title: 'Тема и вид' }
   ];
 
-  function loadCss() {
-    if (document.querySelector('link[data-topbar]')) return;
-    var link = document.createElement('link');
-    link.rel = 'stylesheet';
-    link.href = CSS;
-    link.setAttribute('data-topbar', '1');
-    document.head.appendChild(link);
-  }
-
-  function root() {
-    return document.querySelector('.app > .top');
-  }
-
-  function pick(list) {
-    var out = { left: [], right: [] };
-    list.forEach(function (item) {
-      var el = document.getElementById(item.id);
-      if (!el) return;
-      el.classList.add('topbtn');
-      el.setAttribute('data-side', item.side === 'right' ? 'right' : 'left');
-      if (item.icon) el.textContent = item.icon;
-      if (item.title) el.title = item.title;
-      (item.side === 'right' ? out.right : out.left).push(el);
-    });
-    return out;
-  }
-
-  /* Правка не нужна, если элементы уже стоят в нужном порядке:
-     без этой проверки MutationObserver зациклится на собственных вставках. */
-  function inOrder(box, sel, left, right) {
-    var want = [sel].concat(left, right);
-    var have = Array.prototype.filter.call(box.children, function (node) {
-      return want.indexOf(node) >= 0;
-    });
-    if (have.length !== want.length) return false;
-    for (var i = 0; i < want.length; i++) {
-      if (have[i] !== want[i]) return false;
-    }
-    return true;
+  function bar() {
+    return document.querySelector('.top');
   }
 
   function apply() {
-    loadCss();
-    var box = root();
-    if (!box) return false;
-    var sel = box.querySelector('select#model') || box.querySelector('select');
-    if (!sel) return false;
+    var host = bar();
+    if (!host) return;
 
-    var groups = pick(TOPBAR);
-    if (!groups.left.length && !groups.right.length) return false;
-    if (inOrder(box, sel, groups.left, groups.right)) return true;
+    var sel = host.querySelector('select');
+    var left = [];
+    var right = [];
 
-    var ref = sel.nextSibling;
-    groups.left.forEach(function (el) { box.insertBefore(el, ref); });
-    groups.right.forEach(function (el) { box.appendChild(el); });
-    return true;
-  }
+    for (var i = 0; i < TOPBAR.length; i++) {
+      var cfg = TOPBAR[i];
+      var btn = document.getElementById(cfg.id);
+      if (!btn) continue;
 
-  function start() {
-    apply();
-    /* Кнопку карты создаёт map-button.js — он может успеть позже нас. */
-    [50, 300, 900].forEach(function (ms) { setTimeout(apply, ms); });
+      if (cfg.icon && !(btn.textContent || '').trim()) btn.textContent = cfg.icon;
+      if (cfg.title) btn.title = cfg.title;
+      btn.setAttribute('data-side', cfg.side);
+      (cfg.side === 'right' ? right : left).push(btn);
+    }
 
-    if (window.MutationObserver) {
-      var obs = new MutationObserver(function () { apply(); });
-      obs.observe(document.body, { childList: true, subtree: true });
+    // слева — вплотную к выбору модели, в порядке списка
+    var anchor = sel || host.firstElementChild;
+    if (anchor) {
+      for (var j = 0; j < left.length; j++) {
+        anchor.insertAdjacentElement('afterend', left[j]);
+        anchor = left[j];
+      }
+    }
+
+    // справа — в конец шапки, последняя упирается в правый край
+    for (var k = 0; k < right.length; k++) {
+      host.appendChild(right[k]);
     }
   }
 
-  window.MKTopbar = {
-    apply: apply,
-    list: function () { return TOPBAR.slice(); }
-  };
+  apply();
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', start);
-  } else {
-    start();
+  // кнопку ◫ создаёт map-button.js — он мог ещё не успеть
+  setTimeout(apply, 0);
+  setTimeout(apply, 300);
+
+  // и на случай, если какой-то слой пересобрал шапку позже
+  if (window.MutationObserver) {
+    var host = bar();
+    if (host) {
+      var pending = false;
+      var mo = new MutationObserver(function () {
+        if (pending) return;
+        pending = true;
+        setTimeout(function () { pending = false; apply(); }, 50);
+      });
+      mo.observe(host, { childList: true });
+    }
   }
 })();
