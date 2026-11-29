@@ -134,6 +134,48 @@ codes-panel.js → codes-names-fix.js → codes-aliases.js
 
 ---
 
+## Точка 6 — 29.11.2026, карта программы: подключён модуль дизассемблера
+
+**Изменено:**
+
+| Файл | Что именно |
+|:---|:---|
+| `program-map2.html` | в `Promise.all` добавлена первая строка `load('disasm61.js')` |
+
+Было:
+
+```js
+  Promise.all([
+    load('codes-addr.js'),
+    load('analyze61.js'),
+    load('map-view.js')
+  ])
+```
+
+Стало:
+
+```js
+  Promise.all([
+    load('disasm61.js'),
+    load('codes-addr.js'),
+    load('analyze61.js'),
+    load('map-view.js')
+  ])
+```
+
+**Почему это было нужно:** `analyze61.js` в функции `dasm()` первым делом проверяет `window.MKDasm` и при его отсутствии бросает исключение «analyze61: сначала подключите disasm61.js». Проверка `if (!AN)` на странице при этом проходила — модуль разбора ведь загрузился, — и дальше `AN.analyze()` падал уже внутри обработчика нажатия. Снаружи это выглядело так, будто кнопки «Схема» и «Листинг» не работают вообще.
+
+**Проверка на телефоне:**
+
+1. Открыть `program-map2.html` → выбрать «n! — факториал» → «Разобрать» → должен появиться листинг из 11 ячеек.
+2. Нажать «Схема» — должна нарисоваться блок-схема, а не пустота.
+3. Нажать «Скопировать граф для чата» — должен появиться текст графа в блоке под кнопкой.
+4. Внизу страницы в строке диагностики должно быть: `модули: analyze61 · codes-addr · map-view v12`.
+
+**Откат к точке 5:** убрать строку `load('disasm61.js'),` из `Promise.all`. Файл `disasm61.js` оставить — его использует сам калькулятор.
+
+---
+
 ## Точка 0 — состав файлов (снимок базы)
 
 asm-editor.js, asm61.js, convert61.js, core-keys.js, core.js, disasm61.js,
@@ -154,7 +196,7 @@ README.md, ВОССТАНОВЛЕНИЕ.md.
 |:---:|:---|:---|:---|:---|
 | 1 | Свёртывание и подсветка | collapse.js, prg-lcd.js | нет, пока не подключены | 🟡 точка 5: prg-lcd подключён, collapse ждёт |
 | 2 | Панель кодов | codes-panel.js, codes-aliases.js, codes-names-fix.js, codes-addr.js | нет, пока не подключены | ✅ 4 из 4, точка 3 |
-| 3 | Карта программы | analyze61.js, map-view.js, map-button.js, program-map2.html | нет, отдельные страницы | ✅ 4 из 4, точка 4 |
+| 3 | Карта программы | analyze61.js, map-view.js, map-button.js, program-map2.html | нет, отдельные страницы | ✅ 4 из 4, точка 4 (правка — точка 6) |
 | 4 | Тесты | codes-*-test.html, trace2–5.html, tests-addr/analyze/jumps/kbp/probe/trace, vo-test, err-test, nop-test, x1-test | нет, отдельные страницы | ожидает |
 | 5 | Слои ядра | vo-fix.js, err-fix.js, nop-fix.js, x1-fix.js | ВЫСОКИЙ: перехватывают core.step и core.run | ожидает |
 | 6 | Интерфейс | index.html, ui.js, layout.css | ВЫСОКИЙ: подключает всё остальное | 🟡 начата (точка 5) |
