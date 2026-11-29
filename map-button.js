@@ -1,5 +1,5 @@
 /* =========================================================
-   pmk61ext / map-button.js  (v2, 29.11.2026)
+   pmk61ext / map-button.js  (v3, 29.11.2026)
 
    КНОПКА «КАРТА ПРОГРАММЫ» В КАЛЬКУЛЯТОРЕ
 
@@ -20,6 +20,17 @@
    занимает в них две отдельные ячейки, и «журнальный» разворот
    испортил бы программу.
 
+   ЧТО ИЗМЕНИЛОСЬ В v3
+
+   1. Переход в том же окне через location.assign вместо
+      window.open(url, '_blank'). На телефоне всплывающее окно часто
+      глушится браузером, и кнопка выглядела «мёртвой»: нажатие есть,
+      перехода нет. Возврат — ссылкой «← к калькулятору» на карте.
+   2. Если память пуста или недоступна, страница карты всё равно
+      открывается (без кодов) — кнопка больше не молчит.
+   3. Версия поднята до 3, чтобы браузер не взял старую копию
+      из кэша (в index.html номер тоже надо поднять: ?v=3).
+
    ЧТО ИЗМЕНИЛОСЬ В v2
 
    1. PAGE: было program-map2.html, стало program-map.html —
@@ -39,24 +50,16 @@
    разворачивается в плоский вид, а хвост пустых шагов отрезается.
    Порядок скриптов в index.html менять не надо.
 
-   ПОЧЕМУ ОТДЕЛЬНЫМ СЛОЕМ, А НЕ ВНУТРИ ui.js
-
-   ui.js — 40 000 знаков, он пишется файлом целиком и синхронизируется
-   с pmk52. Одна кнопка не стоит перезаписи такой страницы. Слой ничего
-   не переписывает: он находит .top и #shelfOpen, вставляет свой узел
-   и переставляет узел темы.
-   Снимается удалением одной строки подключения из index.html.
-
    ПОДКЛЮЧЕНИЕ (одна строка, последней в списке скриптов):
 
-     <script src="map-button.js?v=2"></script>
+     <script src="map-button.js?v=3"></script>
 
    Ставится ПОСЛЕ collapse.js: слой работает поверх готовой разметки.
    ========================================================= */
 (function (global) {
   'use strict';
 
-  var VERSION = 2;
+  var VERSION = 3;
   var PAGE = 'program-map.html';
   var NOP = 0x54;
   var BTN_ID = 'mapBtn';
@@ -106,11 +109,11 @@
   }
 
   function say(msg) {
-    if (global.MKUI && typeof global.MKUI.toast === 'function') {
-      try { global.MKUI.toast(msg, 'info', 6000); return; } catch (e) { /* ниже */ }
-    }
     if (global.MKUI && typeof global.MKUI.hint === 'function') {
-      try { global.MKUI.hint(msg); return; } catch (e) { /* молча */ }
+      try { global.MKUI.hint(msg); return; } catch (e) { /* ниже */ }
+    }
+    if (global.MKUI && typeof global.MKUI.toast === 'function') {
+      try { global.MKUI.toast(msg, 'info', 6000); return; } catch (e2) { /* молча */ }
     }
   }
 
@@ -122,23 +125,21 @@
 
   function openMap() {
     var list = codes();
-    if (!list) {
-      say('Память недоступна — калькулятор ещё не создан. Обнови страницу.');
-      return;
+    var url;
+
+    if (list && list.length) {
+      url = buildUrl(list);
+    } else {
+      /* Память пуста или недоступна — всё равно открываем карту,
+         коды можно вставить там вручную. Кнопка не должна молчать. */
+      url = PAGE;
+      say(list ? 'В памяти пусто — открываю карту без кодов.'
+               : 'Память недоступна — открываю карту без кодов.');
     }
-    if (!list.length) {
-      say('В памяти пусто (везде К НОП) — карте нечего рисовать. Собери программу.');
-      return;
-    }
-    var url = buildUrl(list);
-    var w = null;
-    try { w = global.open(url, '_blank'); } catch (e) { w = null; }
-    if (!w) {
-      /* Блокировщик всплывающих окон: уходим в том же окне.
-         Память программы при этом сохранится — карта открывается
-         с уже подставленными кодами. */
-      try { global.location.href = url; } catch (e2) { /* ничего */ }
-    }
+
+    try { global.location.assign(url); return; } catch (e) {}
+    try { global.location.href = url; return; } catch (e2) {}
+    say('Не удалось открыть карту: ' + url);
   }
 
   /* Значок настройки внешнего вида — в крайний правый угол шапки.
@@ -173,7 +174,6 @@
       b.textContent = ICON;
       b.addEventListener('click', function () {
         try { openMap(); } catch (e) { /* молча */ }
-        try { this.blur(); } catch (e2) {}
       });
 
       if (shelf && shelf.parentNode === host) {
@@ -186,8 +186,6 @@
     var host2 = document.querySelector('.top');
     themeLast(host2);
 
-    /* Подсказку в строке состояния ставим один раз: кнопка на виду,
-       но что она делает — по значку не угадать. */
     if (global.MKUI && typeof global.MKUI.hint === 'function' && !global.__mapBtnHint) {
       global.__mapBtnHint = true;
       try {
