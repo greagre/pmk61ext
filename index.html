@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#d7d3c4">
 <title>ЭЛЕКТРОНИКА МК-61 — эмулятор</title>
 <link rel="stylesheet" href="layout.css?v=1">
-<link rel="stylesheet" href="topbar.css?v=1">
+<link rel="stylesheet" href="topbar.css?v=2">
 </head>
 <body data-theme="classic" data-mode="study" data-tab="num">
 <div class="app">
@@ -205,11 +205,13 @@
      ПЕРЕД #tabRegs, а не внутрь — иначе её сносит renderRegs из ui.js),
      декодер и обработчик кликов по регистрам.
 
-     ВЕРХНЯЯ ПАНЕЛЬ (29.11.2026): шапка собирается из списка, а не из кода.
-       topbar.css 1 — размеры и форма кнопок шапки: --tb-h (высота, 40px)
-                      и --tb-ratio (ширина = высота × 1.5, то есть 60px).
-                      Кнопки вытянуты по ширине, чтобы удобнее попадать
-                      пальцем, углы острые (border-radius: 0).
+     ВЕРХНЯЯ ПАНЕЛЬ (30.11.2026): шапка собирается из списка, а не из кода.
+       topbar.css 2 — размеры и форма кнопок шапки: --tb-h (высота, 40px),
+                      --tb-ratio (ширина = высота × 1.5, то есть 60px),
+                      --tb-r (скругление углов, 6px). Шаг между кнопками
+                      gap 4px — кнопки стоят плотно. Список моделей
+                      стоит с flex: 0 0 auto, иначе он растягивается
+                      и расталкивает соседей.
        topbar.js 1  — массив TOPBAR: id, side ('left' — сразу после выбора
                       модели, 'right' — к правому краю), icon, title.
                       Добавить кнопку = одна строка в массиве; index.html
@@ -223,7 +225,7 @@
                       карту в том же окне (location.assign).
                       Порядок в шапке: [ МК-61 ▾ ] ☰ ◫ …… ▤
 
-     ВЕРСИИ ЭТОЙ ПРАВКИ (29.11.2026, перенос pmk61 → pmk61ext): -->
+     ВЕРСИИ ЭТОЙ ПРАВКИ (30.11.2026, pmk61ext): -->
 <script src="core.js?v=14"></script>
 <script src="profiles.js?v=14"></script>
 <script src="ext61.js?v=12"></script>
