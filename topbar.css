@@ -1,0 +1,72 @@
+/* topbar.css — верхняя панель калькулятора.
+
+   Здесь только шапка .top: клавиши калькулятора, вкладки,
+   служебные кнопки и панели не затрагиваются.
+
+   Размеры задаются переменными, чтобы не искать каждую кнопку:
+
+     --tb-h      высота всех элементов шапки;
+     --tb-ratio  во сколько раз кнопка шире, чем выше
+                 (1.5 — вытянутая, удобнее попадать пальцем);
+     --tb-gap    промежуток между элементами.
+
+   Захочешь крупнее — меняется одна цифра --tb-h, и вся панель
+   растёт вместе. Порядок и состав кнопок — в topbar.js.
+*/
+
+.top {
+  --tb-h: 40px;
+  --tb-ratio: 1.5;
+  --tb-gap: 8px;
+
+  display: flex;
+  align-items: center;
+  gap: var(--tb-gap);
+  flex-wrap: nowrap;
+  box-sizing: border-box;
+}
+
+/* Подпись «Модель» остаётся для чтения с экрана,
+   но на самой панели места не занимает. */
+.top > label[for="model"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Выбор модели — ровно той же высоты, что и кнопки. */
+.top > select {
+  height: var(--tb-h);
+  box-sizing: border-box;
+  margin: 0 !important;
+  max-width: 45vw;
+  flex: 0 1 auto;
+}
+
+/* Кнопки панели: прямоугольные, без скруглений, вытянутые в длину. */
+.top > .topbtn {
+  height: var(--tb-h);
+  width: calc(var(--tb-h) * var(--tb-ratio));
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  padding: 0;
+  margin: 0;
+  border-radius: 0 !important;
+  -webkit-border-radius: 0 !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+/* Кнопка вида уходит к правому краю одна —
+   остальные остаются рядом с выбором модели. */
+.top > .topbtn[data-side="right"] {
+  margin-left: auto !important;
+}
