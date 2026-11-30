@@ -1,93 +1,62 @@
 /* =========================================================
-   pmk61ext / collapse.js  (v6, 30.11.2026)
+   pmk61ext / collapse.js  (v7, 30.11.2026)
 
    СВОРАЧИВАНИЕ ПАНЕЛЕЙ + (только для ассемблера и кодов)
    КОПИРОВАНИЕ, РАЗВОРОТ И РАСТЯГИВАНИЕ
 
-   ЧТО НОВОГО В v6 (30.11.2026)
+   ЧТО ИСПРАВЛЕНО В v7 (30.11.2026)
 
-   ОТКАТ ДОБАВОК В ЛИСТИНГАХ (запрос: «с листингами что-то напортачили,
-   ужасно смотрится, в листингах нужно отменить все эти добавки,
-   невозможно их потом свернуть»).
+   Запрос: «перестали сворачиваться вкладки все — то есть ассемблер,
+   коды и нажатия; у листинга нет заголовка, желательно, чтобы он тоже
+   весь сворачивался; при сворачивании должны остаться заголовки,
+   а всё остальное свернуться».
 
-   Причина была в устройстве листингов. extProg и extJumpLog устроены
-   не так, как панели ассемблера и кодов:
-     • у них СВОЯ шапка div.prog-head, внутри которой живёт сводка
-       «занято N из 105 · банк · страница»;
-     • внутри — свой контейнер со своей прокруткой и своим заголовком-
-       прилипалой.
+   ПРИЧИНА ПЕРВАЯ — панель перерисовывает себя сама.
+   asm-editor.js, codes-panel.js и ext61-ui.js перестраивают содержимое
+   своих панелей. Вместе с содержимым исчезала обёртка .pmk-fold-body
+   и шапка с треугольником, а признак data-pmk-fold="1" на самой панели
+   оставался. Дальше слой видел «уже собрано» и ничего не пересобирал:
+   шапки нет, тела нет, сворачивать нечем.
 
-   Мой слой вставлял кнопки ⧉ и ⛶ прямо в эту шапку — в неё, рассчитанную
-   на название и сводку. Кнопки наезжали на строки листинга, а заданная
-   телу высота вместе с overflow обрезала список: на экране оставалась
-   шапка и строка сводки, самих строк не было.
+   Теперь перед ранним выходом слой ПРОВЕРЯЕТ, что шапка и тело реально
+   лежат в панели. Нет — обёртка собирается заново, состояние
+   сворачивания при этом сохраняется.
 
-   Теперь у панелей есть два независимых признака:
-     tools — копирование ⧉ и разворот ⛶ в шапке
-     grip  — язычок растягивания высоты
+   ПРИЧИНА ВТОРАЯ — треугольник не реагировал.
+   Обработчик клика висел на шапке и первым делом отбрасывал любой клик
+   по кнопке (closest('button')) — то есть ровно по самому треугольнику.
+   Работал только клик по пустому месту заголовка, и то не всегда:
+   каждый повторный проход добавлял в шапку ещё одну кнопку и ещё один
+   обработчик.
 
-   Для листингов оба выключены: остаётся только треугольник
-   сворачивания, ровно как было до всех добавок.
+   Теперь обработчик ОДИН на весь документ (делегирование): клик ловится
+   по шапке, кнопка-треугольник переключает как надо, а кнопки ⧉ и ⛶
+   выходят из обработки сами через собственный stopPropagation.
 
-     asmPanel    «Ассемблер»       tools: да   grip: да
-     codesPanel  «Коды и нажатия»  tools: да   grip: да
-     extProg     «Листинг расширения»  tools: нет  grip: нет
-     extJumpLog  «Переходы банков»     tools: нет  grip: нет
+   ПРИЧИНА ТРЕТЬЯ — у листинга не было шапки.
+   extProg и extJumpLog не отдают ни h3, ни div.prog-head в момент
+   сборки (содержимое появляется позже), поэтому панель не оборачивалась
+   вовсе. Теперь, если своей шапки нет, слой создаёт её сам — с названием
+   панели («Листинг расширения», «Переходы банков»). Сворачивается всё,
+   кроме этой шапки.
 
-   Старые сохранённые высоты листингов при запуске выбрасываются:
-   иначе панель осталась бы обрезанной с прошлого раза, когда язычок
-   ещё был. Это единственное место, где слой сам трогает localStorage
-   (ключ pmk61/panelh), и только чтобы убрать свои же записи.
+   ЧТО БЫЛО РАНЬШЕ
 
-   ЯЗЫЧОК СТАЛ ЗАМЕТНЕЕ (запрос: «не вижу этих штучек, которые должны
-   вытягивать текст»). Было: полоска 46×4 бледно-серым, почти невидимая
-   на бежевом. Стало: полоска 64×7 потемнее, зона захвата 24 px в высоту,
-   при нажатии темнеет ещё. Подсказка при долгом нажатии прежняя.
+   v6 — откат добавок в листингах: у extProg и extJumpLog остался только
+        треугольник, без ⧉, ⛶ и язычка.
+   v5 — ручное растягивание язычком; высота в pmk61/panelh.
+   v4 — копирование ⧉ и разворот ⛶ в шапке; ⧉ в шапке листинга #prog.
+   v3 — подгрузка projtag.js.
+   v2 — поворот треугольника, раскрытие панели при фокусе из библиотеки,
+        ловля поздно созданных панелей.
 
-   ЧТО БЫЛО В v5
+   ЧТО КАКОЙ ПАНЕЛИ РАЗРЕШЕНО
 
-   Ручное растягивание язычком. Авто-высоту не делали: она конфликтует
-   с ручной и ведёт себя непредсказуемо.
-
-   1. Внизу панели — язычок. Тянешь вниз — панель выше, вверх — ниже.
-      Лимиты: 110 px снизу, 92% высоты экрана сверху.
-   2. Вместе с панелью растут поля ввода (textarea): дельту движения
-      получает каждое, ниже 88 px не опускается. Иначе выросшая панель
-      показала бы пустое место вместо текста.
-   3. Высота запоминается в localStorage (pmk61/panelh) отдельно
-      для каждой панели.
-   4. Двойной тап по язычку — сброс к высоте по умолчанию.
-      Считается сам: два касания быстрее 380 мс без заметного движения.
-   5. В развёрнутой и свёрнутой панели язычок скрыт.
-   6. Признак ручной высоты — data-hfixed="1"; по нему CSS снимает
-      ограничение max-height и включает прокрутку.
-
-   ЧТО БЫЛО В v4
-
-   1. КОПИРОВАНИЕ (⧉) в шапке панели: текст поля ввода, а если его нет
-      или оно пустое — всё видимое содержимое построчно. Через
-      navigator.clipboard, а где его нет — через скрытое поле и
-      execCommand (на мобильных без https первый путь закрыт).
-   2. КОПИРОВАНИЕ ЛИСТИНГА #prog (это не панель, а листинг из ui.js):
-      кнопка живёт в его .prog-head и возвращается туда после каждой
-      перерисовки — следит MutationObserver. ЭТО ОСТАВЛЕНО: к #prog
-      претензий не было.
-   3. РАЗВОРОТ (⛶) на весь экран тем же приёмом, что у рамки «Карта»:
-      position: fixed, Esc возвращает. Состояние не запоминается.
-   4. Порядок кнопок в шапке: ▸ … [⧉] [⛶] справа. Шапка кликабельна.
-
-   ЧТО БЫЛО В v3
-
-   Подгрузка projtag.js — строки проекта внизу лицевой панели (страховка:
-   тег уже стоит в разметке, вторая копия не создаётся).
-
-   ЧТО БЫЛО В v2
-
-   1. Треугольник поворачивается правильно: база ▸, поворот при
-      data-folded="0".
-   2. Панель разворачивается при фокусе из библиотеки (loadAsmToEditor
-      зовёт area.focus() на свёрнутой панели).
-   3. Поздно созданные панели ловятся MutationObserver + редким опросом.
+     Панель                        Свернуть  ⧉  ⛶  Язычок
+     asmPanel    «Ассемблер»          да     да  да  да
+     codesPanel  «Коды и нажатия»     да     да  да  да
+     extProg     «Листинг расширения» да     —   —   —
+     extJumpLog  «Переходы банков»    да     —   —   —
 
    ПОЧЕМУ ОТДЕЛЬНЫМ ФАЙЛОМ, А НЕ ПРАВКОЙ ПАНЕЛЕЙ
 
@@ -96,25 +65,15 @@
    в шапку кнопки и перемещает содержимое в обёртку. Перемещение узлов
    ссылок не ломает: панели продолжают работать со своими элементами.
 
-   ЧТО СВОРАЧИВАЕТСЯ И ПО УМОЛЧАНИЮ
-
-     asmPanel    «Ассемблер: текст → память»       раскрыт
-     codesPanel  «Коды и нажатия: текст → память»  свёрнут
-     extProg     «Листинг расширения»              свёрнут
-     extJumpLog  «Переходы банков и страниц»       свёрнут
-
-   В свёрнутом виде видна сводка: шапка листинга расширения остаётся
-   на экране целиком, вместе с «занято N из 105 · банк · страница».
-
    ГДЕ ЗАПОМИНАЕТСЯ
 
-   Сворачивание — pmk61/folded. Высота панелей — pmk61/panelh (только
-   ассемблер и коды). Разворот на весь экран не запоминается намеренно.
+   Сворачивание — pmk61/folded. Высота — pmk61/panelh (ассемблер и коды).
+   Разворот на весь экран не запоминается намеренно.
 
    ЧЕГО СЛОЙ НЕ ДЕЛАЕТ
 
-   Не пересобирает DOM панелей, не знает про их кнопки, не трогает
-   значения полей и не меняет память калькулятора.
+   Не пересобирает DOM панелей по своей логике, не знает про их кнопки,
+   не трогает значения полей и не меняет память калькулятора.
    ========================================================= */
 (function (global) {
   'use strict';
@@ -122,19 +81,13 @@
   var KEY = 'pmk61/folded';
   var HKEY = 'pmk61/panelh';
 
-  /* Панели по id, состояние по умолчанию и что им разрешено.
-
-     tools — копирование ⧉ и разворот ⛶ в шапке.
-     grip  — язычок растягивания высоты.
-
-     Листингам (extProg, extJumpLog) оба запрещены: у них своя шапка
-     со сводкой и свой внутренний скролл, посторонние кнопки и высота
-     ломали вид. Им оставлено только сворачивание — как было. */
+  /* Панели по id: состояние по умолчанию, что разрешено и как называть.
+     title нужен там, где своей шапки у панели нет — слой нарисует её сам. */
   var PANELS = [
-    { id: 'asmPanel', folded: false, tools: true, grip: true },
-    { id: 'codesPanel', folded: true, tools: true, grip: true },
-    { id: 'extProg', folded: true, tools: false, grip: false },
-    { id: 'extJumpLog', folded: true, tools: false, grip: false }
+    { id: 'asmPanel', folded: false, tools: true, grip: true, title: 'Ассемблер' },
+    { id: 'codesPanel', folded: true, tools: true, grip: true, title: 'Коды и нажатия' },
+    { id: 'extProg', folded: true, tools: false, grip: false, title: 'Листинг расширения' },
+    { id: 'extJumpLog', folded: true, tools: false, grip: false, title: 'Переходы банков' }
   ];
 
   var state = null;
@@ -143,6 +96,7 @@
   var busy = false;
   var debounceTimer = null;
   var fullId = null;
+  var clickBound = false;
 
   /* ---------- описание панели ---------- */
 
@@ -206,10 +160,8 @@
     try { global.localStorage.setItem(HKEY, JSON.stringify(heights)); } catch (e) {}
   }
 
-  /* v6: у листингов язычка больше нет, значит и запомненной высоты быть
-     не должно. Иначе после обновления панель осталась бы обрезанной
-     с того раза, когда язычок ещё показывался. Убираем только свои же
-     записи — чужих ключей функция не касается. */
+  /* У листингов язычка нет, значит и запомненной высоты быть не должно:
+     иначе панель осталась бы обрезанной с того раза, когда он был. */
   function dropHeightsForNoGrip() {
     loadHeights();
     var changed = false;
@@ -223,7 +175,6 @@
     if (changed) saveHeights();
   }
 
-  /* Предел высоты: страницу целиком панель не забирает. */
   function maxH() {
     var vh = global.innerHeight || 640;
     return Math.max(160, Math.round(vh * 0.92));
@@ -310,6 +261,12 @@
       '.pmk-fold-head{display:flex;align-items:center;gap:8px;cursor:pointer;',
         '-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}',
       '.pmk-fold-head h3{margin:0;flex:1;min-width:0}',
+
+      /* Шапка, которую слой рисует сам (у панели своей нет). */
+      '.pmk-fold-head--made{min-height:34px;padding:2px 0}',
+      '.pmk-fold-t{flex:1 1 auto;min-width:0;font-weight:700;font-size:15px;',
+        'white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+
       '.pmk-fold-btn{flex:none;width:30px;height:30px;display:inline-flex;align-items:center;',
         'justify-content:center;padding:0;border:1px solid rgba(127,127,127,.45);',
         'border-radius:9px;background:transparent;color:inherit;font-size:13px;line-height:1;',
@@ -329,12 +286,9 @@
       '.pmk-fold[data-folded="1"] > .pmk-fold-body{display:none}',
       /* Развёрнуто: тот же треугольник повёрнут вниз (▾). */
       '.pmk-fold[data-folded="0"] > .pmk-fold-head .pmk-fold-btn{transform:rotate(90deg)}',
-      /* Строка панели не должна «дёргаться» на тап. */
       '.pmk-fold > .pmk-fold-head{min-height:32px}',
 
-      /* ЯЗЫЧОК РАСТЯГИВАНИЯ (v6: заметнее).
-         Было 46×4 бледно-серым — на бежевом корпусе почти не находился.
-         Теперь 64×7, темнее, зона захвата 24 px по высоте (палец
+      /* ЯЗЫЧОК РАСТЯГИВАНИЯ. Зона захвата 24 px по высоте (палец
          попадает без прицеливания). touch-action: none обязателен:
          иначе браузер забирает движение себе и вместо растягивания
          получается прокрутка страницы. */
@@ -344,16 +298,11 @@
       '.pmk-grip::before{content:"";width:64px;height:7px;border-radius:4px;',
         'background:rgba(90,80,55,.55);box-shadow:0 1px 0 rgba(255,255,255,.5) inset}',
       '.pmk-grip:active::before{background:rgba(90,80,55,.95)}',
-      /* Свёрнутая и развёрнутая панель язычок не показывает:
-         одна — строка, другая — уже весь экран. */
       '.pmk-fold[data-folded="1"] > .pmk-grip{display:none}',
       '.pmk-fold.is-full > .pmk-grip{display:none}',
-      /* Ручная высота: тело больше не ограничено по максимуму и само
-         прокручивается, если содержимое не поместилось. */
       '.pmk-fold[data-hfixed="1"] > .pmk-fold-body{max-height:none;overflow:auto}',
 
-      /* Разворот на весь экран — тот же приём, что у рамки «Карта»:
-         position: fixed поверх страницы, z-index ниже библиотеки (9999). */
+      /* Разворот на весь экран — тот же приём, что у рамки «Карта». */
       '.pmk-fold.is-full{position:fixed;inset:0;z-index:1200;margin:0;border:0;border-radius:0;',
         'display:flex;flex-direction:column;padding:10px;overflow:auto;',
         'background:var(--bg,#eae6d8);box-shadow:0 0 0 100vmax rgba(0,0,0,.35)}',
@@ -373,9 +322,6 @@
 
   /* ---------- копирование ---------- */
 
-  /* Текст панели для копирования. Порядок такой:
-     1) поля ввода — их значение как есть (человек набирал именно его);
-     2) если полей нет или они пусты — всё видимое содержимое построчно. */
   function panelText(panel) {
     if (!panel) return '';
 
@@ -394,9 +340,6 @@
     return String(text).replace(/\u00a0/g, ' ').replace(/[ \t]+\n/g, '\n').trim();
   }
 
-  /* Листинг на вкладке «Код» (#prog) — строки трёх колонок:
-     адрес, команда, код. Собираем чистым текстом, без значков
-     «▸» и без подсветки текущей строки. */
   function progText() {
     var prog = document.getElementById('prog');
     if (!prog) return '';
@@ -416,8 +359,6 @@
     return String(prog.innerText || prog.textContent || '').trim();
   }
 
-  /* Запасной путь: на мобильных без https (или без жеста)
-     navigator.clipboard закрыт, а execCommand работает. */
   function legacyCopy(text) {
     var ta = document.createElement('textarea');
     ta.value = text;
@@ -515,9 +456,6 @@
       e.preventDefault();
       try { g.setPointerCapture(e.pointerId); } catch (err) {}
 
-      /* Запоминаем стартовые высоты: тела и каждого поля ввода.
-         Дальше каждое поле растёт на ту же дельту — иначе выросшая
-         панель показала бы пустое место вместо текста. */
       var tas = body.querySelectorAll('textarea');
       var list = [];
       for (var i = 0; i < tas.length; i++) {
@@ -545,8 +483,6 @@
       drag = null;
       storeH(panel, id);
 
-      /* Двойной тап по язычку — сброс высоты. Считаем сами: на телефоне
-         dblclick приходит не всегда. Тап без движения — короче 6 px. */
       var now = Date.now();
       if (moved < 6) {
         if (now - lastTap < 380) { lastTap = 0; resetH(panel, id); }
@@ -572,7 +508,6 @@
     if (!toolsOn(id)) return;
 
     if (v) {
-      /* Развёрнутая свёрнутая панель показала бы пустой экран. */
       if (isFolded(id)) setFolded(id, false);
       if (fullId && fullId !== id) setFull(fullId, false);
       fullId = id;
@@ -595,8 +530,6 @@
 
   /* ---------- разворот изнутри ---------- */
 
-  /* Библиотека зовёт area.focus() на свёрнутой панели. Сначала
-     разворачиваем, потом отдаём фокус настоящему focus(). */
   function hookInside(panel, id) {
     if (panel.dataset.pmkFoldFocus === '1') return;
     panel.dataset.pmkFoldFocus = '1';
@@ -618,8 +551,6 @@
 
   /* ---------- шапка и тело ---------- */
 
-  /* Заголовок панели: у asm-editor и codes-panel это <h3>, у листингов
-     ext61-ui — div.prog-head с названием и сводкой внутри. */
   function findHead(panel) {
     var h3 = null;
     var progHead = null;
@@ -631,8 +562,6 @@
     return { h3: h3, progHead: progHead };
   }
 
-  /* Тело: всё, кроме шапки. Один раз оборачивается в div.pmk-fold-body,
-     дальше панель может перерисовывать его как хочет. */
   function ensureBody(panel, head) {
     var body = null;
     for (var i = 0; i < panel.children.length; i++) {
@@ -656,17 +585,37 @@
     return body;
   }
 
+  /* Обёртка цела? Если панель перерисовала себя, шапки и тела уже нет,
+     хотя data-pmk-fold остался — тогда собираем заново (v7). */
+  function needsRebuild(panel) {
+    if (panel.dataset.pmkFold !== '1') return true;
+    var hasHead = false;
+    var hasBody = false;
+    for (var i = 0; i < panel.children.length; i++) {
+      var ch = panel.children[i];
+      if (!ch.classList) continue;
+      if (ch.classList.contains('pmk-fold-head')) hasHead = true;
+      if (ch.classList.contains('pmk-fold-body')) hasBody = true;
+    }
+    return !(hasHead && hasBody);
+  }
+
   /* ---------- одна панель ---------- */
 
   function paintPanel(id) {
     var panel = document.getElementById(id);
     if (!panel) return false;
 
-    if (panel.dataset && panel.dataset.pmkFold === '1') {
+    if (!needsRebuild(panel)) {
       applyFlag(panel, id);
       makeGrip(panel, id);
       return true;
     }
+
+    /* Пересборка: старая обёртка рассыпалась, язычок мог остаться. */
+    var stale = panel.querySelector('.pmk-grip');
+    if (stale && stale.parentNode) stale.parentNode.removeChild(stale);
+    delete panel.dataset.pmkFold;
 
     injectCss();
 
@@ -674,29 +623,33 @@
     var head = null;
 
     if (found.h3) {
-      /* Свой div-шапка: кнопка слева, заголовок справа. h3 остаётся
-         настоящим h3 — стили панели (margin, размер) не разъезжаются. */
+      /* Своя шапка с h3: оборачиваем в div, h3 остаётся настоящим h3. */
       head = document.createElement('div');
       head.className = 'pmk-fold-head';
       panel.insertBefore(head, found.h3);
       head.appendChild(found.h3);
     } else if (found.progHead) {
-      /* Шапку листинга не оборачиваем: внутри неё сводка, которую
-         в свёрнутом виде надо видеть. Просто добавляем треугольник. */
+      /* Шапка листинга со сводкой: оставляем её саму, только добавляем
+         треугольник — сводку надо видеть и в свёрнутом виде. */
       head = found.progHead;
       head.classList.add('pmk-fold-head');
     } else {
-      /* Ни заголовка, ни шапки — панель ещё не достроена, зайдём позже. */
-      return false;
+      /* Своей шапки нет вовсе (содержимое ext61-ui появляется позже).
+         Рисуем свою с названием панели, чтобы было что сворачивать. */
+      head = document.createElement('div');
+      head.className = 'pmk-fold-head pmk-fold-head--made';
+      var t = document.createElement('span');
+      t.className = 'pmk-fold-t';
+      t.textContent = panel.dataset.pmkTitle || panelDef(id).title || id;
+      head.appendChild(t);
+      panel.insertBefore(head, panel.firstChild);
     }
 
     if (!head.querySelector('button.pmk-fold-btn')) {
       head.insertBefore(makeButton(), head.firstChild);
     }
 
-    /* Копирование и разворот — только там, где разрешено (v6).
-       В листингах их нет: шапка .prog-head рассчитана на название
-       и сводку, посторонние кнопки наезжали на строки списка. */
+    /* Копирование и разворот — только там, где разрешено. */
     if (toolsOn(id)) {
       if (!head.querySelector('.pmk-tool-btn[data-tool="copy"]')) {
         var bCopy = makeToolBtn('⧉', 'Копировать всё содержимое', function () {
@@ -718,13 +671,6 @@
 
     panel.classList.add('pmk-fold');
     panel.dataset.pmkFold = '1';
-
-    head.addEventListener('click', function (ev) {
-      /* Кнопки и поля внутри шапки живут своей жизнью — не переключаем. */
-      var t = ev.target;
-      if (t && t.closest && t.closest('button,a,input,select,textarea')) return;
-      setFolded(id, !isFolded(id));
-    });
 
     hookInside(panel, id);
     applyFlag(panel, id);
@@ -763,10 +709,36 @@
     }, 60);
   }
 
-  /* ---------- копирование листинга #prog ----------
-     #prog — не панель: его перерисовывает renderProgram() из ui.js
-     через innerHTML = '', поэтому кнопка ставится в .prog-head заново
-     после каждой отрисовки. Наблюдатель дешёвый: панель маленькая. */
+  /* ---------- ОДИН обработчик клика на документ (v7) ----------
+     Раньше обработчик висел на каждой шапке: он дублировался при каждом
+     проходе и отбрасывал клик по самой кнопке-треугольнику. Теперь
+     слушатель один, ставится при запуске и переживает любую пересборку. */
+  function bindClicks() {
+    if (clickBound) return;
+    clickBound = true;
+
+    document.addEventListener('click', function (ev) {
+      var t = ev.target;
+      if (!t || !t.closest) return;
+
+      /* Кнопки ⧉ и ⛶ гасят событие сами, но проверим на всякий случай. */
+      if (t.closest('.pmk-tool-btn')) return;
+
+      var head = t.closest('.pmk-fold-head');
+      if (!head) return;
+
+      var panel = head.closest('.pmk-fold');
+      if (!panel || !panel.id) return;
+
+      /* Поля и ссылки внутри шапки живут своей жизнью. */
+      if (t.closest('input,select,textarea,a')) return;
+
+      setFolded(panel.id, !isFolded(panel.id));
+    }, false);
+  }
+
+  /* ---------- копирование листинга #prog ---------- */
+
   function ensureProgCopy() {
     var prog = document.getElementById('prog');
     if (!prog) return false;
@@ -823,6 +795,7 @@
   function boot() {
     injectCss();
     dropHeightsForNoGrip();
+    bindClicks();
     paint();
     watchNewPanels();
     watchProg();
@@ -838,18 +811,12 @@
       if (done >= PANELS.length || tries > 60) clearInterval(t);
     }, 500);
 
-    /* Смена вкладок и полный reset ядра не пересоздают панели, но после
-       reset ext61-ui может позвать ensureBox заново — лишняя проверка
-       не повредит: paint() идемпотентна. */
     document.addEventListener('click', function () { paintSoon(); }, true);
 
-    /* Esc возвращает развёрнутую панель в поток. */
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape' && fullId) closeFull();
     });
 
-    /* Поворот экрана: ручная высота в пикселях могла стать больше
-       нового экрана — подрезаем до предела, запомненное не теряем. */
     global.addEventListener('orientationchange', function () {
       var lim = maxH();
       loadHeights();
@@ -866,7 +833,7 @@
   }
 
   global.MKFold = {
-    version: 6,
+    version: 7,
     paint: paint,
     isFolded: isFolded,
     setFolded: setFolded,
@@ -892,7 +859,6 @@
     tools: function (id) { return toolsOn(id); },
     grip: function (id) { return gripOn(id); },
 
-    /* Ручная высота: height('asmPanel', 380), height('asmPanel', 0) — сброс. */
     height: function (id, px) {
       if (!gripOn(id)) return false;
       var p = document.getElementById(id);
