@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="fields-white.css?v=1">
 <link rel="stylesheet" href="asm-tab-fix.css?v=1">
 <link rel="stylesheet" href="asm-panel-look.css?v=2">
+<link rel="stylesheet" href="work-tabs.css?v=1">
 </head>
 <body data-theme="classic" data-mode="study" data-tab="num">
 <div class="app">
@@ -185,14 +186,37 @@
         верхняя панель (кнопки ◫ и ✎ создают свои файлы, поэтому topbar
         подключается позже), вспышка нажатия и оформление кнопок внутри
         рамки редактора
+     8. work-tabs.js
+        режим «Работа»: какие вкладки остаются видимыми и что делать,
+        если активной оказалась скрытая
 
      СТИЛИ: layout.css → topbar.css → fields-white.css → asm-tab-fix.css
-             → asm-panel-look.css
+             → asm-panel-look.css → work-tabs.css
 
      ПРАВИЛО: версии всех скриптов поднимаются ВМЕСТЕ. Поднял один файл
      и забыл другой — браузер отдаст старый скрипт из кэша, и разъедется всё.
 
-     ВЕРСИИ ЭТОЙ ПРАВКИ (01.12.2026):
+     ВЕРСИИ ЭТОЙ ПРАВКИ (01.12.2026, режим «Работа»):
+
+       work-tabs.css — v1: В «РАБОТЕ» ВИДНЫ «ЧИСЛА» И «РЕГИСТРЫ».
+                       В layout.css есть body[data-mode="work"] .study-only
+                       { display: none !important } — оно скрывало в «Работе»
+                       и полосу вкладок, и все четыре панели. Отсюда был
+                       обрубок: переключатель банков из ext61-ui.js висел
+                       без самих регистров. Теперь полоса вкладок видна,
+                       кнопки «Код», «Журнал» и «Редактор» в «Работе»
+                       скрыты, панели #tabNum и #tabRegs показываются
+                       тем же способом, что и в layout.css, но с добавкой
+                       data-mode="work". #mkED в «Работе» скрыт.
+       work-tabs.js  — v1: если в «Работе» активной оказалась скрытая
+                       вкладка (человек был на «Коде» и нажал «Работа»),
+                       скрипт нажимает «Числа» — штатным кликом, чтобы
+                       ui.js сам вызвал setTab("num"), перерисовал панель
+                       и запомнил выбор. Следит за body[data-mode]
+                       и body[data-tab], в «Учёбе» молчит.
+       index.html    — подключение work-tabs.css?v=1 и work-tabs.js?v=1.
+
+     ВЕРСИИ ПРЕДЫДУЩЕЙ ПРАВКИ (01.12.2026):
 
        asm-shelf-bridge.js — v1: КНОПКА «В РЕДАКТОР» НАКОНЕЦ ВЕДЁТ В РЕДАКТОР.
                        В shelf.js она подписана «В редактор», а loadAsmOnly()
@@ -207,7 +231,7 @@
        index.html    — подключение asm-shelf-bridge.js?v=1 после
                        asm-tab-examples.js.
 
-     ВЕРСИИ ПРЕДЫДУЩЕЙ ПРАВКИ (01.12.2026):
+     ВЕРСИИ ПРАВКИ ОТ 01.12.2026 (вкладка «Редактор»):
 
        asm-tab-examples.js — v2: ГРУППА ПРИМЕРОВ БОЛЬШЕ НЕ ИСЧЕЗАЕТ.
                        В v1 группа вставлялась один раз при загрузке
@@ -288,6 +312,7 @@
 <script src="topbar.js?v=3"></script>
 <script src="hit.js?v=2"></script>
 <script src="asm-polish.js?v=1"></script>
+<script src="work-tabs.js?v=1"></script>
 
 <script>
 /* Переключатель угла Р-ГРД-Г — как в 34-й:
