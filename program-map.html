@@ -79,6 +79,22 @@
   .ver { color: #5b6270; font-weight: 600; }
   .back { display: inline-block; font-size: 13px; color: #2f6fed; text-decoration: none;
           margin-bottom: 8px; font-weight: 600; }
+
+  /* ---------- режим встраивания (панель в калькуляторе) ----------
+     Карта живёт в iframe внутри рамки «Карта программы». Всё, что
+     относится к странице целиком — ссылка назад, заголовок, вступление,
+     подвал с версиями, — прячется: это уже есть в шапке панели.
+     Переключатель видов тоже уходит наверх, в шапку рамки: два
+     одинаковых переключателя на экране только путают. */
+  body.embed { padding: 6px; background: transparent; }
+  body.embed .back,
+  body.embed h1,
+  body.embed .lead,
+  body.embed .views,
+  body.embed #vhint,
+  body.embed .foot { display: none; }
+  body.embed .card { margin-bottom: 8px; padding: 8px; }
+  body.embed textarea { min-height: 54px; font-size: 13px; }
 </style>
 </head>
 <body>
@@ -87,9 +103,9 @@
 
 <h1>Карта программы</h1>
 <div class="lead">
-  Два вида одной программы: <b>блок-схема</b> показывает устройство, <b>листинг</b> —
-  точную запись с адресами. Считать всё равно будет эмулятор: карта раскрывает идею,
-  а не выполняет её.
+  Три вида одной программы: <b>схема</b> показывает устройство, <b>листинг</b> —
+  точную запись с адресами, <b>граф</b> — текст для чата. Считать всё равно будет
+  эмулятор: карта раскрывает идею, а не выполняет её.
 </div>
 
 <div class="card">
@@ -124,6 +140,7 @@
   <div class="views">
     <button id="vMap" class="on" title="Блок-схема">Схема</button>
     <button id="vList" title="Листинг — список команд">Листинг</button>
+    <button id="vGraph" title="Граф для чата — текст Mermaid">Граф</button>
   </div>
   <div class="hint" id="vhint"></div>
 </div>
@@ -148,7 +165,7 @@
 </div>
 
 <div class="foot">
-  Версия страницы: <span class="ver">8</span> ·
+  Версия страницы: <span class="ver">9</span> ·
   версия карты: <span class="ver" id="mvver">загружаю…</span> ·
   программ в списке: <span id="mvlib">…</span> ·
   <span id="mvmode">…</span>.
@@ -197,6 +214,18 @@ window.__pmStart = function () {
   var AN = window.MKAnalyze;
   var MV = window.MKMap;
 
+  /* ---------- встраивание ----------
+     EMBED включается двумя способами: явным ?embed=1 (так панель
+     зовёт карту) и самим фактом «я в рамке» (window.self !== window.top).
+     Второй признак страхует от ссылки без параметра: карта, открытая
+     внутри iframe, всё равно должна выглядеть как панель, а не как
+     отдельная страница с заголовком. */
+  var EMBED = /[?&]embed=1/.test(location.search) ||
+              (function () {
+                try { return window.self !== window.top; } catch (e) { return true; }
+              })();
+  if (EMBED) document.body.classList.add('embed');
+
   var ta = document.getElementById('ta');
   var ex = document.getElementById('ex');
   var lib = document.getElementById('lib');
@@ -208,6 +237,7 @@ window.__pmStart = function () {
   var modehint = document.getElementById('modehint');
   var bMap = document.getElementById('vMap');
   var bList = document.getElementById('vList');
+  var bGraph = document.getElementById('vGraph');
   var mmBtn = document.getElementById('mmBtn');
   var calcBtn = document.getElementById('calcBtn');
   var mmBox = document.getElementById('mmBox');
@@ -505,6 +535,7 @@ window.__pmStart = function () {
      ?view=list            — сразу листинг
      ?fix=1 / ?fix=0       — «как в журнале» / строгий режим
      ?lib=b:0 / m:12       — сразу программа из библиотеки
+     ?embed=1              — режим панели: без заголовка, подвала и своих кнопок вида
      Код из адреса важнее готового примера. */
   function query(name) {
     try {
@@ -554,6 +585,34 @@ window.__pmStart = function () {
       h.push('</div>');
     }
     return h.join('');
+  }
+
+  /* ---------- граф ----------
+     Третьего вида не было вовсе: mermaid-текст жил в скрытом блоке под
+     кнопкой «Скопировать граф для чата». Теперь это равноправный вид —
+     видно ровно то, что уйдёт в чат, и его можно скопировать отсюда же.
+     Рисовать mermaid внутри страницы нечем (библиотека не подключена),
+     поэтому показываем исходный текст — он честный и не врёт о картинке. */
+  function mmText() {
+    if (!last) return '';
+    if (lastMap && lastMap.mermaid) return lastMap.mermaid;
+    if (MV && MV.mermaid) {
+      try { return MV.mermaid(last); } catch (e) { return ''; }
+    }
+    return '';
+  }
+
+  function drawGraph() {
+    var t = mmText();
+    if (!t) {
+      return '<div class="msg">Граф не построился: декодер не отдал команд.</div>';
+    }
+    return '<div class="hint" style="margin-bottom:8px">Текст графа для чата: ' +
+      'скопируйте и вставьте в Honer AI — он нарисует схему картинкой.</div>' +
+      '<pre class="mm" id="mmPre">' + esc(t) + '</pre>' +
+      '<div class="btns" style="margin-top:8px">' +
+      '<button class="btn2" id="mmCopy" type="button">Скопировать текст</button>' +
+      '</div>';
   }
 
   function render() {
@@ -644,7 +703,10 @@ window.__pmStart = function () {
       return;
     }
 
-    html += (view === 'map') ? '<div id="mapBox"></div>' : drawList(an, r.bytes);
+    if (view === 'map')       html += '<div id="mapBox"></div>';
+    else if (view === 'list') html += drawList(an, r.bytes);
+    else                      html += drawGraph();
+
     out.innerHTML = html;
 
     if (view === 'map') {
@@ -653,15 +715,27 @@ window.__pmStart = function () {
         lastMap = MV.render(box, an, { width: (out.clientWidth || 340) - 10 });
       }
     }
+
+    if (view === 'graph') {
+      var cp = document.getElementById('mmCopy');
+      if (cp) cp.onclick = function () { copyMm(); };
+    }
   }
 
   function setView(v) {
+    if (v !== 'map' && v !== 'list' && v !== 'graph') v = 'map';
     view = v;
-    bMap.className = (v === 'map') ? 'on' : '';
-    bList.className = (v === 'list') ? 'on' : '';
-    vhint.textContent = (v === 'map')
-      ? 'Блок-схема: видно, как программа устроена и куда ведут переходы.'
-      : 'Листинг: каждая команда с адресом — удобно сверять с журналом.';
+    if (bMap)   bMap.className   = (v === 'map')   ? 'on' : '';
+    if (bList)  bList.className  = (v === 'list')  ? 'on' : '';
+    if (bGraph) bGraph.className = (v === 'graph') ? 'on' : '';
+    if (vhint) {
+      vhint.textContent = (v === 'map')
+        ? 'Блок-схема: видно, как программа устроена и куда ведут переходы.'
+        : (v === 'list')
+          ? 'Листинг: каждая команда с адресом — удобно сверять с журналом.'
+          : 'Граф: текст для чата. Вставьте в Honer AI — он нарисует картинку.';
+    }
+    try { localStorage.setItem('pmk61/mapview', v); } catch (e) {}
     render();
   }
 
@@ -698,8 +772,10 @@ window.__pmStart = function () {
     return true;
   }
 
-  bMap.onclick = function () { setView('map'); };
-  bList.onclick = function () { setView('list'); };
+  if (bMap)   bMap.onclick   = function () { setView('map'); };
+  if (bList)  bList.onclick  = function () { setView('list'); };
+  if (bGraph) bGraph.onclick = function () { setView('graph'); };
+
   ta.oninput = function () {
     srcName = 'введено вручную';
     srcTitle = '';
@@ -745,20 +821,90 @@ window.__pmStart = function () {
     if (!document.hidden) updateLibInfo();
   });
 
+  /* ---------- копирование графа ---------- */
+  function copyMm() {
+    var t = mmText();
+    var ok = false;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(t);
+        ok = true;
+      }
+    } catch (e) { ok = false; }
+    mmBox.innerHTML = '<div class="hint">' + (ok ? 'Скопировано. ' : '') +
+      'Вставьте в чат Honer AI — он нарисует граф картинкой.</div>';
+    return ok;
+  }
+
   /* ---------- отправка в калькулятор ----------
-     Кладём программу в тот же ключ, откуда её читает shelf.js:
-     BRIDGE_KEY = 'pmk61/bridge'. takeBridge() в калькуляторе
-     вызывается на старте (через 80 мс) и делает
-     MKUI.loadProgram(toFlat(obj.prog), obj.data, …) — то есть коды
-     встают в память, а регистры в R0…R E. Потом «Пуск».
+     Два пути, и оба кладут в память ровно то, что нарисовано на схеме.
 
-     prog отдаём плоским списком чисел (как ждёт ядро), bytes берём
-     из того же парсера, что и разбор, — тогда в калькулятор уходит
-     ровно то, что нарисовано на схеме.
+     1. Карта открыта ОТДЕЛЬНОЙ страницей — как раньше: программа
+        кладётся в ключ 'pmk61/bridge', калькулятор забирает её на
+        старте (takeBridge, через 80 мс) и сразу переходит на index.html.
 
-     Регистры — ТОЛЬКО по галочке. По умолчанию она выключена: иначе
-     числа приходят из карточки библиотеки, и прогон превращается
-     в проверку «подставили 7 — получили 5040» вместо честного ввода. */
+     2. Карта живёт в ПАНЕЛИ (iframe) — мост не годится: страница
+        калькулятора уже загружена, и takeBridge давно отработал.
+        Поэтому коды уходят наверх сообщением, а панель вызывает
+        MKUI.loadProgram в том же окне. Без перезагрузки и без
+        потери того, что человек успел набрать. */
+  function sendToCalc(bytes, data, title) {
+    if (EMBED) {
+      var sent = false;
+      try {
+        parent.postMessage({
+          type: 'maptoCalc',
+          prog: bytes.slice(),
+          data: data || {},
+          title: title || 'из карты'
+        }, '*');
+        sent = true;
+      } catch (e) { sent = false; }
+
+      if (sent) {
+        return {
+          ok: true,
+          html: '<div class="src">Отправлено в калькулятор: <b>' + esc(title || 'из карты') +
+                '</b> · ' + bytes.length + ' яч. · ' +
+                (Object.keys(data || {}).length
+                  ? 'регистры: ' + esc(regsText(data))
+                  : 'регистры не передавала — введите их сами') +
+                '. <a href="#" id="jumpCalc">Показать</a></div>'
+        };
+      }
+      return { ok: false, html: '<div class="warn">Не смогла передать коды наверх: ' +
+        'браузер не пропустил сообщение. Откройте карту отдельной страницей.</div>' };
+    }
+
+    /* отдельная страница — прежний мост */
+    var payload = {
+      from: 'Карта программы',
+      title: title || 'из карты',
+      prog: bytes.slice(),
+      data: data || {},
+      savedAt: Date.now()
+    };
+
+    try {
+      localStorage.setItem(BRIDGE_KEY, JSON.stringify(payload));
+    } catch (e) {
+      return { ok: false, html: '<div class="warn">Не смогла записать программу в память ' +
+        'браузера: ' + esc((e && e.message) ? e.message : String(e)) +
+        '. Откройте страницу по адресу сайта, а не файлом.</div>' };
+    }
+
+    return {
+      ok: true,
+      go: true,
+      html: '<div class="src">Отправлено в калькулятор: <b>' + esc(payload.title) + '</b> · ' +
+            payload.prog.length + ' яч. · ' +
+            (Object.keys(payload.data).length
+              ? 'регистры из карточки: ' + esc(regsText(payload.data))
+              : 'регистры не передавала — введите их сами') +
+            '. <a href="index.html">открыть сейчас</a></div>'
+    };
+  }
+
   calcBtn.onclick = function () {
     var r = null;
     try { r = A.parse(ta.value, { fixAddr: cb.checked }); }
@@ -770,46 +916,16 @@ window.__pmStart = function () {
     }
 
     var useRegs = !!(regsBox && regsBox.checked);
+    var res = sendToCalc(r.bytes, useRegs ? (srcData || {}) : {}, srcTitle);
 
-    var payload = {
-      from: 'Карта программы',
-      title: srcTitle || 'из карты',
-      prog: r.bytes.slice(),
-      data: useRegs ? (srcData || {}) : {},
-      savedAt: Date.now()
-    };
+    mmBox.innerHTML = res.html;
 
-    var ok = true, why = '';
-    try {
-      localStorage.setItem(BRIDGE_KEY, JSON.stringify(payload));
-    } catch (e) {
-      ok = false;
-      why = (e && e.message) ? e.message : String(e);
-    }
-
-    if (!ok) {
-      mmBox.innerHTML = '<div class="warn">Не смогла записать программу в память ' +
-        'браузера: ' + esc(why) + '. Откройте страницу по адресу сайта, а не файлом.</div>';
-      return;
-    }
-
-    var regNote = useRegs
-      ? 'регистры из карточки: ' + esc(regsText(payload.data))
-      : 'регистры не передавала — введите их сами';
-    mmBox.innerHTML = '<div class="src">Отправлено в калькулятор: <b>' +
-      esc(payload.title) + '</b> · ' + payload.prog.length + ' яч. · ' +
-      regNote + '. <a href="index.html">открыть сейчас</a></div>';
-
-    location.href = 'index.html';
+    if (res.ok && res.go) { location.href = 'index.html'; }
   };
 
   mmBtn.onclick = function () {
     if (!last) { mmBox.innerHTML = '<div class="msg">Сначала введите программу.</div>'; return; }
-
-    var text = '';
-    if (lastMap && lastMap.mermaid) text = lastMap.mermaid;
-    else if (MV && MV.mermaid) text = MV.mermaid(last);
-
+    var text = mmText();
     var ok = false;
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -821,6 +937,43 @@ window.__pmStart = function () {
       '<div class="hint">' + (ok ? 'Скопировано. ' : '') +
       'Вставьте в чат Honer AI — он нарисует граф картинкой.</div>';
   };
+
+  /* ---------- связь с панелью ----------
+     Панель в калькуляторе не может заглянуть внутрь iframe, поэтому
+     общаемся сообщениями. Со стороны карты два вида входящих:
+       {type:'mapview', view:'map'|'list'|'graph'} — переключить вид;
+       {type:'mapcode', code:'01 02 51 00', name:'…'} — подставить коды
+          из памяти калькулятора (кнопка «Взять из памяти» в панели).
+     Наружу карта сообщает:
+       {type:'mapready'} — загрузилась, можно присылать вид и коды;
+       {type:'maptoCalc', prog, data, title} — «В калькулятор». */
+  window.addEventListener('message', function (e) {
+    var d = e && e.data;
+    if (!d || typeof d !== 'object') return;
+
+    if (d.type === 'mapview') {
+      setView(d.view);
+      return;
+    }
+
+    if (d.type === 'mapcode' && typeof d.code === 'string') {
+      ta.value = d.code;
+      cb.checked = false;
+      if (ex) ex.value = '';
+      if (lib) lib.value = '';
+      srcTitle = d.name || '';
+      srcData = (d.data && typeof d.data === 'object') ? d.data : {};
+      srcName = d.source || 'память калькулятора';
+      showRegs();
+      render();
+      return;
+    }
+  });
+
+  function tellReady() {
+    if (!EMBED) return;
+    try { parent.postMessage({ type: 'mapready' }, '*'); } catch (e) {}
+  }
 
   /* ---------- старт: пример, затем список, затем адрес ---------- */
   ta.value = EX.loop;
@@ -856,7 +1009,15 @@ window.__pmStart = function () {
     if (!pickLib(qlib)) lib.value = '';
   }
 
-  setView(qview === 'list' ? 'list' : 'map');
+  /* Вид: адрес важнее запомненного — если человек просил листинг,
+     спорить с ним не надо. Иначе берём последний выбранный в панели. */
+  var savedView = null;
+  try { savedView = localStorage.getItem('pmk61/mapview'); } catch (e) {}
+  setView(qview === 'list' ? 'list'
+        : qview === 'graph' ? 'graph'
+        : savedView ? savedView : 'map');
+
+  tellReady();
 };
 </script>
 </body>
