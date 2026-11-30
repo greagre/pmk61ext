@@ -1,5 +1,5 @@
 /* =========================================================
-   pmk61ext / collapse.js  (v12, 30.11.2026)
+   pmk61ext / collapse.js  (v13, 30.11.2026)
 
    СВОРАЧИВАНИЕ ПАНЕЛЕЙ + (только для ассемблера и кодов)
    КОПИРОВАНИЕ, РАЗВОРОТ И РАСТЯГИВАНИЕ
@@ -11,24 +11,40 @@
    как "Карта" и "Коды и нажатия". Сворачивание мне было не нужно,
    лишние раскрывашки-закрывашки убери».
 
+   ЗАПРОС, ИЗ КОТОРОГО ВЫРОСЛА v13
+
+   «Остался значок в первом листинге разворачивание, и всё-таки
+   наверное лучше когда слово листинги фон у него будет такой же
+   как и у всех остальных частей вкладки коды».
+
    ЧТО СДЕЛАНО
 
    1. ЛИСТИНГИ ПОЛНОСТЬЮ ВЫВЕДЕНЫ ИЗ СВОРАЧИВАНИЯ.
       extProg («Листинг расширения») и extJumpLog («Переходы банков
-      и страниц») больше не в таблице PANELS: слой их не оборачивает,
+      и страниц») не в таблице PANELS: слой их не оборачивает,
       не рисует им треугольник и не помнит состояние. Они выглядят
       и ведут себя ровно так, как их строит ext61-ui.js — со своей
       родной шапкой .prog-head и без единой добавки от collapse.js.
 
    2. ПЛАШКА «ЛИСТИНГИ» НАД ЛИСТИНГОМ.
-      На вкладке «Код» прямо перед #prog встаёт отдельная карточка
-      с надписью «Листинги». Оформление не своё: те же классы
-      .prog и .prog-head, что у «Карты» и «Кодов и нажатий», поэтому
-      размер, жирность, скругление и фон совпадают автоматически,
-      и при смене темы ничего не разъедется.
-      Заголовок держится ПЕРЕД #prog: панели ассемблера, кодов и карты
-      вставляют себя тоже перед #prog, поэтому позиция проверяется
-      при каждом проходе и плашка переставляется, если её обошли.
+      На вкладке «Код» прямо перед #prog встаёт карточка с надписью
+      «Листинги». Стоит над ВСЕМ листингом: и над программой, и над
+      «Листингом расширения», который ext61-ui.js вставляет сразу
+      после #prog.
+
+   3. ФОН И РАМКА ПЛАШКИ — С ПАНЕЛИ, А НЕ СВОИ (v13).
+      Прошлая версия брала класс .prog, и на классике плашка
+      получалась не того оттенка, что соседние «Ассемблер», «Коды
+      и нажатия» и «Карта»: у панелей свои классы и свои правила,
+      которых в .prog нет.
+      Теперь цвета не выдумываются и не прописываются числом:
+      фон, фон-рисунок, рамка со всех четырёх сторон, скругления
+      и тень СНИМАЮТСЯ с первой найденной живой панели через
+      getComputedStyle и переносятся на плашку инлайном.
+      Шрифт надписи (размер, насыщенность, цвет) снимается
+      с заголовка той же панели.
+      При смене темы (data-theme на body) снимок делается заново,
+      поэтому в тёмной и светлой теме плашка не расходится с соседями.
 
    ЧТО КАКОЙ ПАНЕЛИ РАЗРЕШЕНО
 
@@ -43,6 +59,8 @@
    Сворачивание — pmk61/folded.
    Высота — pmk61/panelh (только ассемблер и коды).
    Разворот на весь экран не запоминается намеренно.
+   Оформление плашки «Листинги» не запоминается вовсе: оно
+   пересчитывается из темы при каждом изменении.
 
    ЧЕГО СЛОЙ НЕ ДЕЛАЕТ
 
@@ -74,6 +92,7 @@
   var fullId = null;
   var clickBound = false;
   var watched = {};
+  var lookTheme = null;
 
   /* ---------- описание панели ---------- */
 
@@ -317,11 +336,14 @@
       '.pmk-fold.is-full[data-folded="1"] > .pmk-fold-body{display:block!important}',
       '.pmk-fold.is-full > .pmk-fold-head{padding:2px 2px 0;margin-bottom:6px}',
 
-      /* Плашка «Листинги». Оформление берётся у .prog, здесь только
-         отступ сверху, чтобы она не липла к панели над ней. */
+      /* Плашка «Листинги». Здесь только отступ сверху и раскладка
+         внутри: цвет, рамку, скругление и тень слой снимает
+         с соседней панели (см. copyLook) — своих цветов у плашки нет. */
       '#listingsHead{margin-top:8px}',
-      '#listingsHead .prog-head{display:flex;align-items:baseline;gap:4px 10px;flex-wrap:wrap}',
-      '#listingsHead .prog-head > span:first-child{font-weight:700;font-size:15px;line-height:1.25}',
+      '#listingsHead .prog-head{display:flex;align-items:baseline;gap:4px 10px;flex-wrap:wrap;',
+        'padding:0;margin:0;color:inherit}',
+      '#listingsHead .prog-head > span:first-child{font-weight:700;font-size:15px;',
+        'line-height:1.25;color:inherit}',
 
       /* Кнопка копирования листинга в шапке #prog. */
       '.pmk-prog-copy{flex:none;width:26px;height:26px;display:inline-flex;align-items:center;',
@@ -750,10 +772,6 @@
      и над листингом программы, и над «Листингом расширения», который
      ext61-ui.js вставляет сразу после #prog.
 
-     Своих стилей у плашки почти нет: классы .prog и .prog-head родные,
-     поэтому размер, жирность и скругление точно как у «Карты»
-     и «Кодов и нажатий» — в любой теме.
-
      Панели вставляют себя тоже перед #prog, поэтому позиция
      проверяется каждый проход: если плашку обошли, она переставляется. */
   function ensureListingTitle() {
@@ -779,7 +797,120 @@
     if (t.parentNode !== prog.parentNode || t.nextSibling !== prog) {
       prog.parentNode.insertBefore(t, prog);
     }
+
+    copyLook(false);
     return true;
+  }
+
+  /* ---------- оформление плашки: снимок с соседней панели ----------
+
+     Своих цветов у плашки НЕТ — иначе она расходится с панелями.
+     Фон, рамка со всех сторон, скругления и тень снимаются
+     с живой панели («Ассемблер», иначе «Коды и нажатия», иначе
+     «Карта») и переносятся инлайном. Шрифт надписи — с заголовка
+     той же панели.
+     Снимок привязан к теме: сменилась data-theme — снимаем заново. */
+
+  var LOOK_BOX = [
+    'backgroundColor', 'backgroundImage',
+    'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth',
+    'borderTopStyle', 'borderRightStyle', 'borderBottomStyle', 'borderLeftStyle',
+    'borderTopColor', 'borderRightColor', 'borderBottomColor', 'borderLeftColor',
+    'borderTopLeftRadius', 'borderTopRightRadius',
+    'borderBottomLeftRadius', 'borderBottomRightRadius',
+    'boxShadow'
+  ];
+
+  var LOOK_TEXT = ['fontSize', 'fontWeight', 'fontFamily', 'color', 'letterSpacing'];
+
+  function lookSource() {
+    var ids = ['asmPanel', 'codesPanel', 'mapPanel'];
+    for (var i = 0; i < ids.length; i++) {
+      var el = document.getElementById(ids[i]);
+      if (el) return el;
+    }
+    return null;
+  }
+
+  /* Заголовок панели: H3 у «Ассемблера», .prog-head у панелей кодов
+     и карты. Нет ни того, ни другого — берём саму панель. */
+  function lookTextNode(panel) {
+    var i, ch;
+    for (i = 0; i < panel.children.length; i++) {
+      ch = panel.children[i];
+      if (ch.tagName === 'H3') return ch;
+    }
+    for (i = 0; i < panel.children.length; i++) {
+      ch = panel.children[i];
+      if (ch.classList && ch.classList.contains('prog-head')) {
+        var sp = ch.querySelector('span');
+        return sp || ch;
+      }
+    }
+    return panel;
+  }
+
+  function copyLook(force) {
+    var t = document.getElementById(TITLE_ID);
+    if (!t) return false;
+
+    var theme = (document.body && document.body.dataset.theme) || '';
+    if (!force && lookTheme === theme) return true;
+
+    var src = lookSource();
+    if (!src) return false;
+
+    var gcs = global.getComputedStyle;
+    if (typeof gcs !== 'function') return false;
+    var cs = gcs.call(global, src);
+    if (!cs) return false;
+
+    lookTheme = theme;
+
+    var i, v;
+    for (i = 0; i < LOOK_BOX.length; i++) {
+      v = cs[LOOK_BOX[i]];
+      if (v) t.style[LOOK_BOX[i]] = v;
+    }
+
+    /* Внутренние отступы — компактнее панельных: это заголовок,
+       а не окно с содержимым. По бокам как у панели, сверху и снизу
+       поменьше, чтобы полоска не стала высокой. */
+    t.style.paddingTop = '7px';
+    t.style.paddingBottom = '7px';
+    t.style.paddingLeft = cs.paddingLeft || '10px';
+    t.style.paddingRight = cs.paddingRight || '10px';
+
+    /* Цвет текста панели — чтобы надпись была того же тона. */
+    if (cs.color) t.style.color = cs.color;
+
+    var span = t.querySelector('.prog-head > span') || t.querySelector('span');
+    if (span) {
+      var tcs = gcs.call(global, lookTextNode(src));
+      if (tcs) {
+        for (i = 0; i < LOOK_TEXT.length; i++) {
+          v = tcs[LOOK_TEXT[i]];
+          if (v) span.style[LOOK_TEXT[i]] = v;
+        }
+      }
+      span.style.fontWeight = '700';
+      span.style.fontSize = '15px';
+      span.style.lineHeight = '1.25';
+    }
+
+    return true;
+  }
+
+  /* Тема переключилась — снимок устарел, берём новый. */
+  function watchTheme() {
+    if (typeof MutationObserver === 'undefined' || !document.body) return;
+    try {
+      var mo = new MutationObserver(function () {
+        lookTheme = null;
+        copyLook(true);
+      });
+      mo.observe(document.body, { attributes: true, attributeFilter: ['data-theme', 'data-mode'] });
+    } catch (e) {}
   }
 
   /* ---------- ОДИН обработчик клика на документ ----------
@@ -901,6 +1032,7 @@
     watchNewPanels();
     watchPanels();
     watchProg();
+    watchTheme();
     loadProjTag();
 
     /* Страховка на случай, если панель вставили внутрь уже существующего
@@ -937,7 +1069,7 @@
   }
 
   global.MKFold = {
-    version: 12,
+    version: 13,
     paint: paint,
     isFolded: isFolded,
     setFolded: setFolded,
@@ -1006,11 +1138,19 @@
     },
     heights: function () { return loadHeights(); },
 
-    /* Плашку «Листинги» можно проверить и переставить вручную. */
+    /* Плашку «Листинги» можно проверить, переставить
+       и заново снять с панели оформление. */
     listingTitle: function () {
       ensureListingTitle();
       var t = document.getElementById(TITLE_ID);
       return t ? String(t.textContent || '').trim() : '';
+    },
+    listingLook: function () { return copyLook(true); },
+    listingsBg: function () {
+      var t = document.getElementById(TITLE_ID);
+      if (!t) return '';
+      var gcs = global.getComputedStyle;
+      return (typeof gcs === 'function') ? gcs.call(global, t).backgroundColor : '';
     },
 
     ids: function () {
