@@ -180,6 +180,14 @@
      и забыл другой — браузер отдаст старый скрипт из кэша, и разъедется всё.
 
      ВЕРСИИ ЭТОЙ ПРАВКИ (30.11.2026):
+       asm-tab.js    — v3: во вкладке справочный абзац страницы убран под
+                       раскрывашку «Как набирать» (закрыта по умолчанию),
+                       а пустая библиотека редактора не показывается вовсе —
+                       вместе с ней ушла строка «Пока пусто. Собери
+                       программу и нажми «Сохранить в библиотеку»».
+                       Сама asm-page.html не менялась: уборка идёт в её
+                       документе через contentDocument (iframe того же
+                       источника), поэтому версия страницы осталась v13.
        asm-tab.js    — v2: ОТДЕЛЬНАЯ ВКЛАДКА «Редактор» в ряду
                        Числа · Регистры · Код · Редактор · Журнал.
                        Внутри — iframe с asm-page.html?embed=1&v=13. Три
@@ -230,7 +238,7 @@
 <script src="codes-names-fix.js?v=3"></script>
 <script src="map-panel.js?v=2"></script>
 <script src="map-button.js?v=9"></script>
-<script src="asm-tab.js?v=2"></script>
+<script src="asm-tab.js?v=3"></script>
 <script src="asm-button.js?v=3"></script>
 <script src="collapse.js?v=13"></script>
 <script src="copy-note.js?v=2"></script>
