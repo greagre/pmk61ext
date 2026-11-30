@@ -37,7 +37,7 @@
     background:var(--bg);
     color:var(--ink);
     font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
-    padding:10px 10px calc(20px + env(safe-area-inset-bottom));
+    padding:10px 10px calc(10px + env(safe-area-inset-bottom));
     -webkit-tap-highlight-color:transparent;
   }
   .hd{display:flex;align-items:center;gap:8px;padding:2px 0 10px}
@@ -54,10 +54,16 @@
   button.on{border-color:var(--accent);color:var(--accent);font-weight:600}
   button.wide{width:100%}
 
-  /* ---- поле с номерами строк ---- */
+  /* ---- поле с номерами строк ----
+     ВАЖНО: высота поля ОГРАНИЧЕНА и не зависит от количества строк.
+     Раньше стояло min-height:34vh и resize:vertical — поле тянулось,
+     выталкивало клавиатуру вниз, и она уезжала за край экрана.
+     Теперь поле занимает свою долю экрана и прокручивается внутри. */
   .field{
     position:relative;display:flex;background:var(--field);
     border:1px solid var(--ink);border-radius:12px;overflow:hidden;
+    height:clamp(140px, 34dvh, 420px);
+    min-height:0;
   }
   .gutter{
     flex:0 0 auto;padding:10px 6px 10px 8px;background:var(--panel);
@@ -71,10 +77,11 @@
 
   .srcwrap{position:relative;flex:1 1 auto;min-width:0;display:flex;overflow:hidden}
   #src{
-    flex:1 1 auto;min-height:34vh;border:0;outline:0;resize:vertical;
+    flex:1 1 auto;height:100%;min-height:0;border:0;outline:0;resize:none;
     background:transparent;color:var(--ink);padding:10px 10px;
     font:14px/20px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
     white-space:pre;overflow:auto;tab-size:2;
+    overscroll-behavior:contain;
     position:relative;z-index:2;
     -webkit-user-select:text;user-select:text;
   }
@@ -99,9 +106,21 @@
   .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
   .acts button.wide{grid-column:1 / -1}
 
+  /* ---- контейнер клавиатуры ----
+     Закреплён у нижней границы экрана: сколько бы строк ни набралось,
+     он остаётся на месте. bottom подправляется скриптом, если системная
+     клавиатура перекрывает окно (visualViewport). */
+  #kb{
+    position:sticky;bottom:0;z-index:20;
+    background:var(--bg);
+    padding:4px 0 calc(4px + env(safe-area-inset-bottom));
+    margin-top:6px;
+    transition:bottom .12s linear;
+  }
+
   /* ---- виртуальная клавиатура МК-61 ---- */
   .k61{
-    margin-top:10px;background:var(--panel);border:1px solid var(--line);
+    margin-top:0;background:var(--panel);border:1px solid var(--line);
     border-radius:12px;padding:8px;
   }
   .k61-tabs{display:flex;gap:4px;margin-bottom:6px;flex-wrap:nowrap;align-items:center;overflow-x:auto}
@@ -217,6 +236,10 @@
 </div>
 
 <p class="hint">
+  Поле редактора имеет постоянную высоту и не меняется от количества строк —
+  поэтому клавиатура внизу всегда на одном месте, а текст прокручивается
+  внутри поля. При наборе кнопками поле само подкручивается к курсору и
+  страницу не двигает.
   Тап по тексту ставит курсор в это место — синяя черта показывает, куда встанет
   следующая команда, и подсвечивается вся строка. Под полем видно «стр. N · поз. K».
   Шесть стрелок стоят в верхнем ряду клавиатуры, рядом с вкладками слоёв; если ряд
@@ -228,7 +251,7 @@
   Поле только для чтения и с inputmode="none", поэтому системная клавиатура Android
   не выезжает ни от тапа по тексту, ни от нажатий на кнопки.
   Нужен ручной ввод — включи «Правка текста»: тогда клавиатура появится по тапу
-  в поле, а после ухода из поля режим можно выключить той же кнопкой.
+  в поле, и низ страницы поднимется над ней сам.
 </p>
 
 <script src="profiles.js?v=14"></script>
@@ -243,7 +266,7 @@
   var KEY_EDIT = 'pmk61ext/asm-page/edit';
   var MODEL    = 'mk-61-ext';
   var PAGES    = 4;
-  var VERSION  = 10;
+  var VERSION  = 11;
   var LINE_H   = 20;
   var PAD_X    = 10;
   var PAD_Y    = 10;
@@ -257,6 +280,7 @@
   var hl = document.getElementById('hl');
   var caretline = document.getElementById('caretline');
   var posinfo = document.getElementById('posinfo');
+  var kb = document.getElementById('kb');
 
   var TEMPLATE = [
     '; Название — что делает программа',
@@ -403,6 +427,8 @@
     renderCaret();
   }
 
+  /* прокрутка ВНУТРИ поля. Страницу не двигаем: страница — не скролл-контейнер
+     для текста, иначе набранный код тянул бы за собой клавиатуру. */
   function scrollToCaret(p){
     var line = lineIndexAt(ta.value, p);
     var visLines = Math.max(1, Math.floor((ta.clientHeight - PAD_Y * 2) / LINE_H));
@@ -925,8 +951,26 @@
     }
   });
 
+  /* ---------- подъём клавиатуры над системной ----------
+     Когда Android показывает свою клавиатуру (режим «Правка текста»),
+     окно может не сжаться, и низ страницы уходит под неё. visualViewport
+     знает настоящую видимую высоту — по разнице поднимаем нашу панель. */
+  function fitKeyboard(){
+    if (!kb) return;
+    var vv = window.visualViewport;
+    if (!vv){ kb.style.bottom = '0px'; return; }
+    var covered = Math.round(window.innerHeight - vv.height - vv.offsetTop);
+    kb.style.bottom = (covered > 2 ? covered : 0) + 'px';
+  }
+
+  if (window.visualViewport){
+    window.visualViewport.addEventListener('resize', fitKeyboard);
+    window.visualViewport.addEventListener('scroll', fitKeyboard);
+  }
+
   window.addEventListener('resize', function(){
     measureChar();
+    fitKeyboard();
     renderCaret();
   });
 
@@ -939,6 +983,7 @@
   libRender();
   setEdit(store(KEY_EDIT) === '1');
   renderCaret();
+  fitKeyboard();
 
   var inFrame = (window.self !== window.top);
   if (inFrame) document.body.classList.add('embed');
