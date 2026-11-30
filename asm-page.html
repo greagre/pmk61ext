@@ -36,6 +36,7 @@
     color:var(--ink);
     font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
     padding:10px 10px calc(20px + env(safe-area-inset-bottom));
+    -webkit-tap-highlight-color:transparent;
   }
   .hd{
     display:flex;align-items:center;gap:10px;
@@ -56,6 +57,9 @@
     border-radius:10px;
     padding:9px 12px;
     cursor:pointer;
+    touch-action:manipulation;
+    -webkit-user-select:none;
+    user-select:none;
   }
   button:active{transform:translateY(1px)}
   button.primary{border-color:var(--accent);color:var(--accent);font-weight:600}
@@ -183,34 +187,34 @@
 </div>
 
 <div class="keys" id="keys">
-  <button data-ins="X→П">X→П</button>
-  <button data-ins="П→X">П→X</button>
-  <button data-ins="F">F</button>
-  <button data-ins="K">K</button>
-  <button data-ins="БП">БП</button>
-  <button data-ins="F L0">F L0</button>
-  <button data-ins="С/П">С/П</button>
-  <button data-ins="В/О">В/О</button>
-  <button data-ins="ПРГ">ПРГ</button>
-  <button data-ins="Cx">Cx</button>
-  <button data-ins=":">метка:</button>
-  <button data-ins=".page ">.page</button>
+  <button type="button" data-ins="X→П">X→П</button>
+  <button type="button" data-ins="П→X">П→X</button>
+  <button type="button" data-ins="F">F</button>
+  <button type="button" data-ins="K">K</button>
+  <button type="button" data-ins="БП">БП</button>
+  <button type="button" data-ins="F L0">F L0</button>
+  <button type="button" data-ins="С/П">С/П</button>
+  <button type="button" data-ins="В/О">В/О</button>
+  <button type="button" data-ins="ПРГ">ПРГ</button>
+  <button type="button" data-ins="Cx">Cx</button>
+  <button type="button" data-ins=":">метка:</button>
+  <button type="button" data-ins=".page ">.page</button>
 </div>
 
 <div class="arrows">
-  <button data-move="left" title="влево">◀</button>
-  <button data-move="right" title="вправо">▶</button>
-  <button data-move="home" title="в начало строки">⇤</button>
-  <button data-move="end" title="в конец строки">⇥</button>
+  <button type="button" data-move="left" title="влево">◀</button>
+  <button type="button" data-move="right" title="вправо">▶</button>
+  <button type="button" data-move="home" title="в начало строки">⇤</button>
+  <button type="button" data-move="end" title="в конец строки">⇥</button>
 </div>
 
 <div class="acts">
-  <button id="btnBuild" class="primary">Собрать</button>
-  <button id="btnFormat">Оформить</button>
-  <button id="btnCopy">Скопировать программу</button>
-  <button id="btnLib">Сохранить в библиотеку</button>
-  <button id="btnJson">Выгрузить JSON</button>
-  <button id="btnClear">Очистить</button>
+  <button type="button" id="btnBuild" class="primary">Собрать</button>
+  <button type="button" id="btnFormat">Оформить</button>
+  <button type="button" id="btnCopy">Скопировать программу</button>
+  <button type="button" id="btnLib">Сохранить в библиотеку</button>
+  <button type="button" id="btnJson">Выгрузить JSON</button>
+  <button type="button" id="btnClear">Очистить</button>
 </div>
 
 <div class="out" id="out"></div>
@@ -237,6 +241,7 @@
   var KEY_LIB  = 'pmk61ext/asm-page/lib';
   var MODEL    = 'mk-61-ext';
   var PAGES    = 4;
+  var VERSION  = 2;
 
   var ta = document.getElementById('src');
   var gutter = document.getElementById('gutter');
@@ -255,6 +260,11 @@
 
   var lastErrors = [];
 
+  /* позиция курсора запоминается всегда, чтобы вставка работала
+     и когда поле НЕ в фокусе (иначе пришлось бы фокусировать поле,
+     а Android на программный фокус открывает клавиатуру) */
+  var pos = { start: 0, end: 0 };
+
   /* ---------- служебное ---------- */
 
   function store(key, val){
@@ -266,6 +276,21 @@
   }
 
   function $(id){ return document.getElementById(id); }
+
+  function rememberPos(){
+    try{
+      pos.start = ta.selectionStart;
+      pos.end   = ta.selectionEnd;
+    }catch(e){}
+  }
+
+  function clampPos(){
+    var len = ta.value.length;
+    if (pos.start > len) pos.start = len;
+    if (pos.end > len) pos.end = len;
+    if (pos.start < 0) pos.start = 0;
+    if (pos.end < pos.start) pos.end = pos.start;
+  }
 
   /* ---------- номера строк ---------- */
 
@@ -297,17 +322,21 @@
     ta.value = t;
     store(KEY_TEXT, t);
     lastErrors = [];
+    pos.start = t.length;
+    pos.end = t.length;
     renderGutter();
+    gutter.scrollTop = ta.scrollTop = 0;
   }
 
+  /* вставка без фокуса: поле не фокусируется, клавиатура не открывается */
   function insert(text){
-    var s = ta.selectionStart, e = ta.selectionEnd;
-    var v = ta.value;
-    var before = v.slice(0, s);
-    var after = v.slice(e);
+    if (!text) return;
+    clampPos();
 
-    /* пробел перед вставкой, если слева не пробел и не граница строки,
-       а вставляем не «:» и не «.page» (они сами к месту) */
+    var v = ta.value;
+    var before = v.slice(0, pos.start);
+    var after = v.slice(pos.end);
+
     var needBefore = '';
     if (text !== ':' && text.indexOf('.page') !== 0 && before && !/\s$/.test(before)){
       needBefore = ' ';
@@ -319,26 +348,44 @@
 
     var add = needBefore + text + needAfter;
     ta.value = before + add + after;
-    var pos = s + add.length;
-    ta.focus();
-    try{ ta.setSelectionRange(pos, pos); }catch(err){}
+
+    var caret = pos.start + add.length;
+    pos.start = caret;
+    pos.end = caret;
+
+    /* ставим курсор только если поле уже в фокусе (клавиатура открыта самим пользователем) */
+    if (document.activeElement === ta){
+      try{ ta.setSelectionRange(caret, caret); }catch(e){}
+    }
+
     store(KEY_TEXT, ta.value);
     renderGutter();
+    syncScroll();
   }
 
   function move(kind){
-    var pos = ta.selectionStart;
+    clampPos();
+
+    /* если поле в фокусе — сдвигаем реальный курсор, иначе только запомненную позицию */
+    var focused = (document.activeElement === ta);
+    var s = focused ? ta.selectionStart : pos.start;
     var v = ta.value;
-    var p = pos;
-    if (kind === 'left') p = Math.max(0, pos - 1);
-    else if (kind === 'right') p = Math.min(v.length, pos + 1);
-    else if (kind === 'home') p = v.lastIndexOf('\n', Math.max(0, pos - 1)) + 1;
+    var p = s;
+
+    if (kind === 'left') p = Math.max(0, s - 1);
+    else if (kind === 'right') p = Math.min(v.length, s + 1);
+    else if (kind === 'home') p = v.lastIndexOf('\n', Math.max(0, s - 1)) + 1;
     else if (kind === 'end'){
-      var nl = v.indexOf('\n', pos);
+      var nl = v.indexOf('\n', s);
       p = (nl === -1) ? v.length : nl;
     }
-    ta.focus();
-    try{ ta.setSelectionRange(p, p); }catch(err){}
+
+    pos.start = p;
+    pos.end = p;
+
+    if (focused){
+      try{ ta.setSelectionRange(p, p); }catch(e){}
+    }
   }
 
   /* ---------- оформление ---------- */
@@ -349,12 +396,10 @@
     for (var i = 0; i < lines.length; i++){
       var s = lines[i].replace(/[ \t]+$/, '');
       var m = /^([^\s;][^\s:]*\s*:)\s*(\S[\s\S]*)$/.exec(s);
-      /* метка и команда в одной строке — развести по строкам */
       if (m){
         res.push(m[1].replace(/\s*:$/, ':'));
         s = m[2];
       }
-      /* в описательной части — один пробел между словами */
       var cm = /^([^;]*)(;[\s\S]*)$/.exec(s);
       if (cm){
         var head = cm[1].replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
@@ -364,7 +409,6 @@
       }
       res.push(s);
     }
-    /* лишние пустые строки — по одной */
     var outLines = [];
     var blanks = 0;
     for (var j = 0; j < res.length; j++){
@@ -449,12 +493,18 @@
   }
 
   function legacyCopy(v){
-    ta.focus();
-    ta.setSelectionRange(0, v.length);
-    var done = false;
-    try{ done = document.execCommand('copy'); }catch(e){ done = false; }
-    try{ ta.setSelectionRange(0, 0); }catch(e){}
-    flash(done ? 'Программа скопирована' : 'Не удалось скопировать — выдели текст вручную');
+    var wasFocused = (document.activeElement === ta);
+    try{
+      ta.setSelectionRange(0, v.length);
+      var done = document.execCommand('copy');
+      ta.setSelectionRange(pos.start, pos.end);
+      flash(done ? 'Программа скопирована' : 'Не удалось скопировать — выдели текст вручную');
+    }catch(e){
+      flash('Не удалось скопировать — выдели текст вручную');
+    }
+    if (!wasFocused){
+      /* без фокуса выделение может не сработать — но окно не трогаем */
+    }
   }
 
   function flash(msg){
@@ -491,8 +541,8 @@
       html += '<div class="item" data-i="' + i + '">' +
         '<span class="nm">' + esc(it.name) + '</span>' +
         '<span class="sz">' + (it.count ? it.count + ' яч.' : '—') + '</span>' +
-        '<button data-act="load" data-i="' + i + '">В поле</button>' +
-        '<button data-act="del" data-i="' + i + '">Удалить</button>' +
+        '<button type="button" data-act="load" data-i="' + i + '">В поле</button>' +
+        '<button type="button" data-act="del" data-i="' + i + '">Удалить</button>' +
       '</div>';
     }
     libList.innerHTML = html;
@@ -562,13 +612,26 @@
 
   /* ---------- события ---------- */
 
+  /* главное: любая кнопка не забирает фокус у поля.
+     mousedown с preventDefault отменяет перевод фокуса, а click приходит как обычно.
+     Поэтому клавиатура остаётся в том состоянии, в каком была, и страница не прыгает. */
+  document.addEventListener('mousedown', function(ev){
+    var t = ev.target;
+    if (t && t.closest && t.closest('button')){
+      ev.preventDefault();
+    }
+  }, { passive: false });
+
   ta.addEventListener('input', function(){
+    rememberPos();
     store(KEY_TEXT, ta.value);
     renderGutter();
   });
+  ta.addEventListener('select', rememberPos);
+  ta.addEventListener('click', function(){ rememberPos(); syncScroll(); });
+  ta.addEventListener('keyup', function(){ rememberPos(); syncScroll(); });
   ta.addEventListener('scroll', syncScroll);
-  ta.addEventListener('click', syncScroll);
-  ta.addEventListener('keyup', syncScroll);
+  ta.addEventListener('blur', rememberPos);
 
   document.getElementById('keys').addEventListener('click', function(ev){
     var b = ev.target.closest ? ev.target.closest('button[data-ins]') : null;
@@ -585,9 +648,9 @@
   $('btnBuild').addEventListener('click', function(){ build(); });
 
   $('btnFormat').addEventListener('click', function(){
-    var pos = ta.selectionStart;
+    var caret = pos.start;
     setText(formatText(ta.value));
-    try{ ta.setSelectionRange(Math.min(pos, ta.value.length), Math.min(pos, ta.value.length)); }catch(e){}
+    pos.start = pos.end = Math.min(caret, ta.value.length);
     flash('Оформлено: метки отдельно, пробелы в порядке');
   });
 
@@ -598,7 +661,7 @@
   $('btnJson').addEventListener('click', libExport);
 
   $('btnClear').addEventListener('click', function(){
-    if (!ta.value) { setText(''); return; }
+    if (!ta.value){ setText(''); return; }
     if (!window.confirm('Очистить текст редактора? Программа в библиотеке останется.')) return;
     setText('');
     out.innerHTML = '';
@@ -622,7 +685,7 @@
     if (!arr[i]) return;
     if (b.getAttribute('data-act') === 'load'){
       setText(arr[i].asm || '');
-      ta.focus();
+      gutter.scrollTop = ta.scrollTop = 0;
       flash('Загружено: ' + arr[i].name);
     } else {
       if (!window.confirm('Удалить «' + arr[i].name + '» из библиотеки редактора?')) return;
@@ -645,12 +708,13 @@
   try{ parent.postMessage({ type: 'asmready' }, '*'); }catch(e){}
 
   window.MKAsmPage = {
-    version: 1,
+    version: VERSION,
     getText: function(){ return ta.value; },
     setText: setText,
     build: build,
     format: formatText,
-    insert: insert
+    insert: insert,
+    hasFocus: function(){ return document.activeElement === ta; }
   };
 })();
 </script>
