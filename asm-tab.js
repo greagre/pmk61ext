@@ -1,5 +1,5 @@
 /* =========================================================
-   pmk61ext / asm-tab.js  (v2, 30.11.2026)
+   pmk61ext / asm-tab.js  (v3, 30.11.2026)
 
    ОТДЕЛЬНАЯ ВКЛАДКА «РЕДАКТОР»
 
@@ -20,13 +20,22 @@
      «← из ассемблера» текст из поля панели «Ассемблер» грузится сюда
                       на правку.
 
-   ЧТО ДОБАВЛЕНО В v2
+   ЧТО ДОБАВЛЕНО В v3
+
+     • страница редактора внизу показывает справочный абзац (.hint) и блок
+       «Мои программы». В узкой вкладке они занимали пол-экрана и мешали:
+       справка теперь убрана под раскрывашку «Как набирать» (закрыта по
+       умолчанию), а пустая библиотека редактора не показывается вовсе —
+       вместе с ней ушла строка «Пока пусто. Собери программу…».
+       Сама страница asm-page.html не менялась: уборка делается в её
+       документе через contentDocument (iframe того же источника).
+
+   ЧТО БЫЛО В v2
 
      • кнопка «⛶ на весь экран» в шапке вкладки; она же реагирует на ⛶
-       внутри страницы редактора (сообщение asm-fs) — редактор можно
-       развернуть на весь экран и свернуть обратно;
+       внутри страницы редактора (сообщение asm-fs);
      • страница грузится с номером версии (&v=13), чтобы браузер не отдал
-       из кэша прошлую сборку страницы редактора.
+       из кэша прошлую сборку.
 
    ПОЧЕМУ СВОЙ ОБРАБОТЧИК КЛИКА
 
@@ -39,7 +48,7 @@
 
    ПОДКЛЮЧЕНИЕ (index.html):
 
-     <script src="asm-tab.js?v=2"></script>
+     <script src="asm-tab.js?v=3"></script>
      <script src="asm-button.js?v=3"></script>
      <script src="topbar.js?v=3"></script>
 
@@ -48,7 +57,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = 2;
+  var VERSION = 3;
   var PAGE = 'asm-page.html';
   var PAGE_V = 13;
   var TAB = 'editor';
@@ -126,6 +135,65 @@
     try { d = fr && fr.contentDocument; } catch (e) { return null; }
     if (!d) return null;
     return d.getElementById('asmSrc') || d.getElementById('src') || d.querySelector('textarea');
+  }
+
+  /* ---------- уборка страницы редактора во вкладке ----------
+     Внизу asm-page.html стоит длинный справочный абзац (.hint) и блок
+     «Мои программы». В узкой вкладке они занимали пол-экрана: справка
+     выводилась всегда, а библиотека даже пустая показывала строку
+     «Пока пусто. Собери программу и нажми «Сохранить в библиотеку»».
+
+     Здесь, не меняя саму страницу, прячем справку под раскрывашку
+     «Как набирать» и убираем блок библиотеки, пока в нём ничего нет.
+     Работает потому, что iframe того же источника: contentDocument доступен. */
+  function tidy() {
+    var fr = frame();
+    var d = null;
+    try { d = fr && fr.contentDocument; } catch (e) { return false; }
+    if (!d || !d.body || !d.head) return false;
+    if (d.documentElement.getAttribute('data-mk-tidy') === '1') return true;
+    d.documentElement.setAttribute('data-mk-tidy', '1');
+
+    var st = d.createElement('style');
+    st.textContent = [
+      '.mk-help{margin:10px 0 0;border-top:1px solid var(--line);padding-top:6px}',
+      '.mk-help>summary{cursor:pointer;color:var(--muted);font-size:12.5px;padding:4px 0;',
+        '-webkit-user-select:none;user-select:none;list-style:none;display:block}',
+      '.mk-help>summary::-webkit-details-marker{display:none}',
+      '.mk-help>summary::before{content:"? "}',
+      '.mk-help[open]>summary{color:var(--ink)}',
+      '.mk-help .hint{margin:6px 0 0}'
+    ].join('');
+    d.head.appendChild(st);
+
+    /* справка -> details «Как набирать», закрыт по умолчанию */
+    var hint = d.querySelector('.hint');
+    if (hint && !(hint.parentNode && hint.parentNode.className === 'mk-help')) {
+      var det = d.createElement('details');
+      det.className = 'mk-help';
+      var sum = d.createElement('summary');
+      sum.textContent = 'Как набирать';
+      det.appendChild(sum);
+      hint.parentNode.insertBefore(det, hint);
+      det.appendChild(hint);
+    }
+
+    /* библиотека редактора: видна только когда в ней есть программы */
+    var list = d.getElementById('libList');
+    var box = list && list.closest ? list.closest('.lib') : null;
+    if (box) {
+      var paint = function () {
+        var empty = !list.querySelector('.item');
+        box.style.display = empty ? 'none' : '';
+      };
+      paint();
+      try {
+        if (d.defaultView && d.defaultView.MutationObserver) {
+          new d.defaultView.MutationObserver(paint).observe(list, { childList: true });
+        }
+      } catch (e) { /* без отслеживания — просто спрятали сейчас */ }
+    }
+    return true;
   }
 
   function getText() {
@@ -302,6 +370,10 @@
     fr.id = FRAME_ID;
     fr.title = 'Редактор ассемблера';
     fr.setAttribute('src', PAGE + '?embed=1&v=' + PAGE_V);
+    fr.addEventListener('load', function () {
+      tidy();
+      setTimeout(tidy, 250);
+    });
     body.appendChild(fr);
 
     box.appendChild(body);
@@ -346,6 +418,7 @@
     var d = e && e.data;
     if (!d || typeof d !== 'object') return;
     if (d.type === 'asm-fs') toggleFull();
+    if (d.type === 'asmready') tidy();
   });
 
   /* ---------- показ вкладки ---------- */
@@ -377,6 +450,9 @@
     }
 
     try { localStorage.setItem(TAB_KEY, TAB); } catch (e) {}
+
+    tidy();
+    setTimeout(tidy, 200);
 
     say('Редактор: «→ в ассемблер» кладёт текст в панель «Ассемблер» ' +
         'на вкладке «Код». В память ничего не пишется.');
@@ -423,6 +499,7 @@
     toAsm: toAsm,
     fromAsm: fromAsm,
     field: asmField,
+    tidy: tidy,
     toggleFull: toggleFull,
     setFull: setFull,
     isFull: function () { return full; },
