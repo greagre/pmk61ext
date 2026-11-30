@@ -1,41 +1,47 @@
 /* =========================================================
-   pmk61ext / collapse.js  (v11, 30.11.2026)
+   pmk61ext / collapse.js  (v12, 30.11.2026)
 
    СВОРАЧИВАНИЕ ПАНЕЛЕЙ + (только для ассемблера и кодов)
    КОПИРОВАНИЕ, РАЗВОРОТ И РАСТЯГИВАНИЕ
 
-   ЧТО ИСПРАВЛЕНО В v11
+   ЗАПРОС, ИЗ КОТОРОГО ВЫРОСЛА v12
 
-   Запрос: «я ожидал немного по-другому» — под заголовком листинга
-   ничего нет, видна только пустая плашка с названием.
-
-   ПРИЧИНА. Заголовок у листинга родной и всегда был на месте
-   (первая половина строки .prog-head, строит её ext61-ui.js).
-   А вот сама панель в таблице PANELS стояла со folded: true —
-   то есть по умолчанию СВЁРНУТА. Поэтому тело было скрыто, и от
-   листинга оставалась одна плашка.
+   «Я не это имел в виду. Просто заголовок над всеми листингами —
+   слово "Листинги", такая же по размеру надпись, можно в овальчике,
+   как "Карта" и "Коды и нажатия". Сворачивание мне было не нужно,
+   лишние раскрывашки-закрывашки убери».
 
    ЧТО СДЕЛАНО
 
-   1. extProg и extJumpLog открыты по умолчанию (folded: false) —
-      так, как они выглядели до появления сворачивания.
-   2. Разовая миграция сохранённого состояния: у тех, кто уже
-      пользовался сборкой, в localStorage лежало «свёрнуто» —
-      без сброса панель осталась бы закрытой навсегда. Миграция
-      трогает только две эти записи и только один раз.
+   1. ЛИСТИНГИ ПОЛНОСТЬЮ ВЫВЕДЕНЫ ИЗ СВОРАЧИВАНИЯ.
+      extProg («Листинг расширения») и extJumpLog («Переходы банков
+      и страниц») больше не в таблице PANELS: слой их не оборачивает,
+      не рисует им треугольник и не помнит состояние. Они выглядят
+      и ведут себя ровно так, как их строит ext61-ui.js — со своей
+      родной шапкой .prog-head и без единой добавки от collapse.js.
+
+   2. ПЛАШКА «ЛИСТИНГИ» НАД ЛИСТИНГОМ.
+      На вкладке «Код» прямо перед #prog встаёт отдельная карточка
+      с надписью «Листинги». Оформление не своё: те же классы
+      .prog и .prog-head, что у «Карты» и «Кодов и нажатий», поэтому
+      размер, жирность, скругление и фон совпадают автоматически,
+      и при смене темы ничего не разъедется.
+      Заголовок держится ПЕРЕД #prog: панели ассемблера, кодов и карты
+      вставляют себя тоже перед #prog, поэтому позиция проверяется
+      при каждом проходе и плашка переставляется, если её обошли.
 
    ЧТО КАКОЙ ПАНЕЛИ РАЗРЕШЕНО
 
-     Панель                        Свернуть  ⧉  ⛶  Язычок
-     asmPanel    «Ассемблер»          да     да  да  да
-     codesPanel  «Коды и нажатия»     да     да  да  да
-     extProg     «Листинг расширения» да     —   —   —
-     extJumpLog  «Переходы банков»    да     —   —   —
+     Панель                        Свернуть  копировать  развернуть  язычок
+     asmPanel    «Ассемблер»          да        да          да         да
+     codesPanel  «Коды и нажатия»     да        да          да         да
+     extProg     «Листинг расширения» —         —           —          —
+     extJumpLog  «Переходы банков»    —         —           —          —
 
    ГДЕ ЗАПОМИНАЕТСЯ
 
-   Сворачивание — pmk61/folded (плюс метка схемы pmk61/folded.__v).
-   Высота — pmk61/panelh (ассемблер и коды).
+   Сворачивание — pmk61/folded.
+   Высота — pmk61/panelh (только ассемблер и коды).
    Разворот на весь экран не запоминается намеренно.
 
    ЧЕГО СЛОЙ НЕ ДЕЛАЕТ
@@ -49,16 +55,16 @@
   var KEY = 'pmk61/folded';
   var HKEY = 'pmk61/panelh';
   var MIN_H = 140;
-  var STATE_V = 11;
 
-  /* Панели по id: состояние по умолчанию, что разрешено и как называть.
-     title нужен только запасному пути — когда у панели нет своей шапки. */
+  /* Только те панели, у которых сворачивание уместно.
+     Листингов здесь нет намеренно — см. пункт 1 в шапке файла. */
   var PANELS = [
     { id: 'asmPanel', folded: false, tools: true, grip: true, title: 'Ассемблер' },
-    { id: 'codesPanel', folded: true, tools: true, grip: true, title: 'Коды и нажатия' },
-    { id: 'extProg', folded: false, tools: false, grip: false, title: 'Листинг расширения' },
-    { id: 'extJumpLog', folded: false, tools: false, grip: false, title: 'Переходы банков и страниц' }
+    { id: 'codesPanel', folded: true, tools: true, grip: true, title: 'Коды и нажатия' }
   ];
+
+  var LISTINGS_TITLE = 'Листинги';
+  var TITLE_ID = 'listingsHead';
 
   var state = null;
   var heights = null;
@@ -89,18 +95,6 @@
 
   /* ---------- состояние ---------- */
 
-  /* До v11 листинги были свёрнуты по умолчанию, и у всех, кто открывал
-     сборку раньше, в localStorage осталось «свёрнуто». Без сброса
-     панель осталась бы закрытой, сколько бы ни менялся defFold.
-     Трогаем только две записи и только один раз (метка __v). */
-  function migrateFold(s) {
-    if (s.__v === STATE_V) return false;
-    s.extProg = false;
-    s.extJumpLog = false;
-    s.__v = STATE_V;
-    return true;
-  }
-
   function loadState() {
     if (state) return state;
     state = {};
@@ -109,7 +103,6 @@
       var o = raw ? JSON.parse(raw) : null;
       if (o && typeof o === 'object' && !Array.isArray(o)) state = o;
     } catch (e) { state = {}; }
-    if (migrateFold(state)) saveState();
     return state;
   }
 
@@ -150,9 +143,10 @@
     try { global.localStorage.setItem(HKEY, JSON.stringify(heights)); } catch (e) {}
   }
 
-  /* У листингов язычка нет, значит и запомненной высоты быть не должно:
-     иначе панель осталась бы обрезанной с того раза, когда он был.
-     Заодно выбрасываются битые записи (0 и меньше MIN_H). */
+  /* Высота запоминается только у панелей с язычком. Записи листингов
+     (от версий, когда язычок там был) выбрасываются, иначе панель
+     могла бы остаться обрезанной с прошлого раза. Заодно уходят
+     битые записи — ноль и меньше минимума. */
   function dropHeightsForNoGrip() {
     loadHeights();
     var changed = false;
@@ -263,7 +257,7 @@
         '-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}',
       '.pmk-fold-head h3{margin:0;flex:1;min-width:0}',
 
-      /* Родная шапка листинга (.prog-head) внутри обёртки: название
+      /* Родная шапка панели (.prog-head) внутри обёртки: название
          слева, сводка справа. На узком экране сводка переносится
          на вторую строку, а не обрезается. */
       '.pmk-fold-head > .prog-head{flex:1 1 auto;min-width:0;margin:0;',
@@ -322,6 +316,12 @@
       /* Даже если панель осталась помеченной свёрнутой, в full тело видно. */
       '.pmk-fold.is-full[data-folded="1"] > .pmk-fold-body{display:block!important}',
       '.pmk-fold.is-full > .pmk-fold-head{padding:2px 2px 0;margin-bottom:6px}',
+
+      /* Плашка «Листинги». Оформление берётся у .prog, здесь только
+         отступ сверху, чтобы она не липла к панели над ней. */
+      '#listingsHead{margin-top:8px}',
+      '#listingsHead .prog-head{display:flex;align-items:baseline;gap:4px 10px;flex-wrap:wrap}',
+      '#listingsHead .prog-head > span:first-child{font-weight:700;font-size:15px;line-height:1.25}',
 
       /* Кнопка копирования листинга в шапке #prog. */
       '.pmk-prog-copy{flex:none;width:26px;height:26px;display:inline-flex;align-items:center;',
@@ -584,10 +584,8 @@
 
   /* ---------- шапка и тело ---------- */
 
-  /* Шапкой панели может быть:
-       1) настоящий H3 — так у «Ассемблера»;
-       2) строка .prog-head — так у листингов: в ней родное название
-          («Листинг расширения») и сводка, её строит ext61-ui.js. */
+  /* Шапкой панели может быть настоящий H3 — так у «Ассемблера»,
+     или строка .prog-head — так у панелей кодов. */
   function findHead(panel) {
     var i, ch;
     for (i = 0; i < panel.children.length; i++) {
@@ -739,8 +737,49 @@
     debounceTimer = setTimeout(function () {
       debounceTimer = null;
       paint();
+      ensureListingTitle();
       ensureProgCopy();
     }, 60);
+  }
+
+  /* ---------- плашка «Листинги» ----------
+
+     Вкладка «Код» устроена так:
+        [Ассемблер] [Коды и нажатия] [Карта] [ #prog — листинг ]
+     Плашка встаёт прямо перед #prog, то есть над всем, что ниже, —
+     и над листингом программы, и над «Листингом расширения», который
+     ext61-ui.js вставляет сразу после #prog.
+
+     Своих стилей у плашки почти нет: классы .prog и .prog-head родные,
+     поэтому размер, жирность и скругление точно как у «Карты»
+     и «Кодов и нажатий» — в любой теме.
+
+     Панели вставляют себя тоже перед #prog, поэтому позиция
+     проверяется каждый проход: если плашку обошли, она переставляется. */
+  function ensureListingTitle() {
+    var prog = document.getElementById('prog');
+    if (!prog || !prog.parentNode) return false;
+
+    var t = document.getElementById(TITLE_ID);
+    if (!t) {
+      t = document.createElement('div');
+      t.className = 'prog';
+      t.id = TITLE_ID;
+
+      var head = document.createElement('div');
+      head.className = 'prog-head';
+
+      var span = document.createElement('span');
+      span.textContent = LISTINGS_TITLE;
+
+      head.appendChild(span);
+      t.appendChild(head);
+    }
+
+    if (t.parentNode !== prog.parentNode || t.nextSibling !== prog) {
+      prog.parentNode.insertBefore(t, prog);
+    }
+    return true;
   }
 
   /* ---------- ОДИН обработчик клика на документ ----------
@@ -831,10 +870,9 @@
     } catch (e) {}
   }
 
-  /* Панели листингов перерисовывают СВОЁ содержимое (внутри себя),
-     а наблюдатель за document.body такие изменения не видит. Поэтому
-     у каждой панели свой наблюдатель: стёрли шапку — собираем заново.
-     Пока панель цела, наблюдатель молчит. */
+  /* Панели перерисовывают СВОЁ содержимое (внутри себя), а наблюдатель
+     за document.body такие изменения не видит. Поэтому у каждой панели
+     свой наблюдатель: стёрли шапку — собираем заново. */
   function watchPanels() {
     if (typeof MutationObserver === 'undefined') return;
     for (var i = 0; i < PANELS.length; i++) {
@@ -859,6 +897,7 @@
     loadState();
     bindClicks();
     paint();
+    ensureListingTitle();
     watchNewPanels();
     watchPanels();
     watchProg();
@@ -870,6 +909,7 @@
     var t = setInterval(function () {
       tries++;
       var done = paint();
+      ensureListingTitle();
       watchPanels();
       ensureProgCopy();
       if (done >= PANELS.length || tries > 60) clearInterval(t);
@@ -897,7 +937,7 @@
   }
 
   global.MKFold = {
-    version: 11,
+    version: 12,
     paint: paint,
     isFolded: isFolded,
     setFolded: setFolded,
@@ -925,6 +965,7 @@
 
     /* Заголовки панелей — для проверки, что шапка нарисовалась. */
     title: function (id) {
+      if (id === TITLE_ID || id === 'listings') return LISTINGS_TITLE;
       var p = document.getElementById(id);
       if (!p) return '';
       var t = p.querySelector('.pmk-fold-head .pmk-fold-t') ||
@@ -935,6 +976,7 @@
     titles: function () {
       var out = {};
       for (var i = 0; i < PANELS.length; i++) out[PANELS[i].id] = this.title(PANELS[i].id);
+      out.listings = LISTINGS_TITLE;
       return out;
     },
 
@@ -964,12 +1006,11 @@
     },
     heights: function () { return loadHeights(); },
 
-    /* Принудительно открыть листинги — если когда-то снова окажутся
-       свёрнутыми и человек захочет вернуть их вид. */
-    openListings: function () {
-      setFolded('extProg', false);
-      setFolded('extJumpLog', false);
-      return true;
+    /* Плашку «Листинги» можно проверить и переставить вручную. */
+    listingTitle: function () {
+      ensureListingTitle();
+      var t = document.getElementById(TITLE_ID);
+      return t ? String(t.textContent || '').trim() : '';
     },
 
     ids: function () {
