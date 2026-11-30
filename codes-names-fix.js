@@ -1,7 +1,16 @@
 /* =========================================================
-   pmk61 / codes-names-fix.js  (v1, 27.11.2026)
+   pmk61 / codes-names-fix.js  (v2, 30.11.2026)
 
-   СЛОЙ: ИМЕНА КОМАНД БЕЗ СТРЕЛКИ
+   СЛОЙ ИСПРАВЛЕНИЙ. Здесь два независимых исправления, оба сделаны
+   слоем поверх готовых модулей, а не правкой внутри них: файлы панелей
+   большие (codes-panel.js — 28 тысяч знаков, asm-editor.js — 38 тысяч),
+   запись идёт целиком, и правка внутри рискует потерять соседний код.
+
+     ИСПРАВЛЕНИЕ 1. ИМЕНА КОМАНД БЕЗ СТРЕЛКИ (v1, 27.11.2026)
+     ИСПРАВЛЕНИЕ 2. ВЫБОР ПРИМЕРА СРАЗУ ВСТАВЛЯЕТ ТЕКСТ (v2, 30.11.2026)
+
+
+   ============ ИСПРАВЛЕНИЕ 1 =============================
 
    ЧТО БЫЛО СЛОМАНО
 
@@ -28,14 +37,6 @@
    Обратная таблица строится из MKCore.cmdName — один источник
    истины с листингом и подсказками. Кэш nameIndex() возвращает
    сам объект, поэтому дописывание ключей в него видно всем.
-
-   ПОЧЕМУ СЛОЕМ, А НЕ ПРАВКОЙ codes-panel.js
-
-   Тот же приём, что у vo-fix.js и nop-fix.js: файл панели 28 тысяч
-   знаков, запись идёт целиком, и любая правка внутри рискует
-   потерять соседний код. Одна строка подключения снимает слой
-   без следа. Если панель когда-нибудь научится сама — слой просто
-   удаляется.
 
    ГДЕ СТОИТ В index.html
 
@@ -81,4 +82,190 @@
   } catch (e) { /* таблица не построилась — панель продолжит работать как раньше */ }
 
   global.MKCodesNamesFix = { version: 1, normalizeName: norm };
+})(typeof window !== 'undefined' ? window : this);
+
+
+/* =========================================================
+   ИСПРАВЛЕНИЕ 2 — ВЫБОР ПРИМЕРА СРАЗУ ВСТАВЛЯЕТ ТЕКСТ
+   (v2, 30.11.2026)
+
+   ЧТО БЫЛО НЕ ТАК
+
+   Наблюдение с живого экрана: «выбираю какую-то программу из списка,
+   а в панели она не отображается».
+
+   В asm-editor.js на список примеров повешен ровно один обработчик:
+
+       picker.addEventListener('change', updateExpect);
+
+   То есть при выборе из списка обновляется ТОЛЬКО строка «Ожидается: …»,
+   а текст в поле остаётся прежним. Вставка текста живёт исключительно
+   на кнопке «Пример» (функция insertExample). Отсюда и ощущение
+   поломки: выбрал программу — в поле ничего не появилось.
+
+   ЧТО ДЕЛАЕТ СЛОЙ
+
+   Слушает change у #asmExample и, если выбран настоящий пример,
+   зовёт MKAsmEditor.insertExample() — ту самую штатную функцию,
+   которую вызывает кнопка «Пример». Никакой второй вставки
+   не пишется: используется готовый код редактора, поэтому текст,
+   пересборка, строка «Занято N из …» и «Ожидается» ведут себя
+   ровно так же, как при нажатии кнопки.
+
+   ПАМЯТЬ КАЛЬКУЛЯТОРА НЕ МЕНЯЕТСЯ
+
+   insertExample с v10 не грузит программу в память: он вставляет
+   текст и собирает его только для проверки. В память программа
+   попадает по кнопке «Собрать и загрузить» — порядок прежний.
+
+   ПРЕДОХРАНИТЕЛЬ ДЛЯ СВОЕГО ТЕКСТА
+
+   Если в поле лежит СВОЙ текст (не пример и не пусто), выбор
+   из списка его затрёт — поэтому сначала спрашиваем подтверждение.
+   Отмена возвращает список на «— свой текст —», поле не трогается.
+   Прежний текст при замене кладём в localStorage['pmk61/asm_prev']:
+   вернуть можно из консоли — MKAsmPick.restore().
+
+   ПУНКТ «— СВОЙ ТЕКСТ —» НИЧЕГО НЕ ДЕЛАЕТ
+
+   Это важно: insertExample при значении 'custom' вставил бы ПЕРВЫЙ
+   пример (в нём так написано), то есть выбор «свой текст» стёр бы
+   набранное. Слой в этом случае выходит сразу.
+
+   ГДЕ СТОИТ
+
+   Файл подключается после asm-editor.js, поэтому MKAsmEditor уже есть.
+   Сама панель создаётся редактором по таймеру (ждёт появления #prog),
+   поэтому слой не полагается на момент подключения: короткий опрос
+   плюс MutationObserver.
+   ========================================================= */
+(function (global) {
+  'use strict';
+
+  var CUSTOM = 'custom';
+  var BACKUP_KEY = 'pmk61/asm_prev';
+  var bound = false;
+
+  function ed() { return global.MKAsmEditor; }
+
+  /* Свой текст — тот, что не совпал ни с одним примером и не пуст.
+     Сравнение берём у редактора (matchExample), чтобы не держать
+     вторую копию правил нормализации переводов строк и пробелов. */
+  function isOwnText(text) {
+    if (!text || !String(text).trim()) return false;
+    var e = ed();
+    if (!e || typeof e.matchExample !== 'function') return true;
+    return !e.matchExample(text);
+  }
+
+  function exampleName(id) {
+    var e = ed();
+    var list = (e && e.examples) ? e.examples : [];
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].id === id) return list[i].name;
+    }
+    return id;
+  }
+
+  function hint(msg) {
+    if (global.MKUI && typeof global.MKUI.hint === 'function') {
+      try { global.MKUI.hint(msg); } catch (e) {}
+    }
+  }
+
+  function onPick(picker, area) {
+    var id = picker.value;
+
+    /* «— свой текст —» выбран осознанно: поле не трогаем,
+       иначе первый пример сотрёт набранное. */
+    if (id === CUSTOM) return;
+
+    var old = String(area.value == null ? '' : area.value);
+
+    if (isOwnText(old)) {
+      var ok = global.confirm(
+        'В поле свой текст. Заменить его примером «' + exampleName(id) + '»?\n\n' +
+        'OK — заменить.\n' +
+        'Отмена — оставить текст, список вернётся на «свой текст».'
+      );
+      if (!ok) {
+        picker.value = CUSTOM;
+        return;
+      }
+      try { global.localStorage.setItem(BACKUP_KEY, old); } catch (e) {}
+    }
+
+    var e = ed();
+    if (!e || typeof e.insertExample !== 'function') return;
+
+    try {
+      e.insertExample();
+    } catch (err) {
+      hint('Не удалось вставить пример: ' + (err && err.message ? err.message : 'ошибка'));
+      return;
+    }
+
+    /* insertExample сам пишет свою подсказку; здесь добавляем только
+       напоминание про память, если редактор этого не сделал. */
+    if (!(global.MKUI && typeof global.MKUI.hint === 'function')) {
+      hint('Пример «' + exampleName(id) + '» в поле. Нажми «Собрать и загрузить».');
+    }
+  }
+
+  function mount() {
+    if (bound) return true;
+    var e = ed();
+    var picker = document.getElementById('asmExample');
+    var area = document.getElementById('asmSrc');
+    if (!e || !picker || !area) return false;
+    if (typeof e.insertExample !== 'function') return false;
+    bound = true;
+    picker.addEventListener('change', function () { onPick(picker, area); });
+    return true;
+  }
+
+  function auto() {
+    if (mount()) return;
+    var tries = 0;
+    var t = setInterval(function () {
+      if (mount() || ++tries > 80) clearInterval(t);
+    }, 120);
+    if (typeof MutationObserver !== 'undefined') {
+      try {
+        var mo = new MutationObserver(function () { if (mount()) mo.disconnect(); });
+        mo.observe(document.body, { childList: true, subtree: true });
+      } catch (e) {}
+    }
+  }
+
+  global.MKAsmPick = {
+    version: 1,
+    /* Вставить выбранный пункт вручную (например, из консоли). */
+    apply: function () {
+      var picker = document.getElementById('asmExample');
+      var area = document.getElementById('asmSrc');
+      if (!picker || !area) return false;
+      onPick(picker, area);
+      return true;
+    },
+    /* Вернуть текст, который был в поле до замены примером. */
+    restore: function () {
+      var area = document.getElementById('asmSrc');
+      if (!area) return false;
+      var t = null;
+      try { t = global.localStorage.getItem(BACKUP_KEY); } catch (e) {}
+      if (t == null) { hint('Резервной копии нет.'); return false; }
+      area.value = t;
+      var e = ed();
+      if (e && typeof e.compile === 'function') e.compile(false);
+      try { global.localStorage.removeItem(BACKUP_KEY); } catch (e) {}
+      hint('Вернул прежний текст из резервной копии.');
+      return true;
+    }
+  };
+
+  if (typeof document !== 'undefined') {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', auto);
+    else auto();
+  }
 })(typeof window !== 'undefined' ? window : this);
