@@ -1,91 +1,84 @@
 /* =========================================================
-   pmk61ext / asm-panel.js  (v2, 30.11.2026)
+   pmk61ext / asm-panel.js  (v3, 30.11.2026)
 
    РЕДАКТОР АССЕМБЛЕРА ВНУТРИ КАЛЬКУЛЯТОРА
 
-   Рамка на вкладке «Код», как «Карта»: раскрыл — внутри тот же
-   asm-page.html в iframe, поле, клавиатура и справка на месте.
+   Устроен так же, как панель карты (map-panel.js): рамка в потоке
+   вкладки «Код», а внутри неё iframe с готовой страницей:
 
-   ЧТО ИЗМЕНИЛОСЬ В v2 И ПОЧЕМУ
+     map-panel.js:  <iframe src="program-map.html?embed=1">
+     asm-panel.js:  <iframe src="asm-page.html?embed=1">
 
-   1. УБРАНА ЗАПИСЬ В ПАМЯТЬ КАЛЬКУЛЯТОРА.
-      В v1 была кнопка «→», которая звала MKUI.loadProgram и клала
-      коды в память прямо из редактора. По правилу проекта это
-      недопустимо: в память программу кладёт ТОЛЬКО панель
-      «Ассемблер: текст → память» (asm-editor.js), где человек
-      сначала собирает, потом запускает. Теперь «→» называется
-      «В ассемблер» и зовёт MKAsmEditor.loadAsmToEditor(name, text):
-      текст встаёт в поле панели, память не тронута.
+   Классы и оформление скопированы с .mk-map один в один, поэтому
+   обе рамки выглядят и ведут себя одинаково.
 
-   2. ДВА РАЗДЕЛА ВМЕСТО ОДНОГО СПИСКА.
-      Черновик — запись, у которой есть текст asm и НЕТ кодов.
-      Рабочая  — есть и текст, и коды: она прошла сборку в панели
-      «Ассемблер» и запускалась. Это разные вещи, и путать их нельзя,
-      поэтому в списке две группы с разными правами:
-        • Черновики — открыть, удалить;
-        • Рабочие   — только открыть текст, удаление в окне ☰.
+   ЧТО ИЗМЕНЕНО В v3
 
-   3. СОХРАНЕНИЕ ЧЕРЕЗ ОБЩЕЕ ХРАНИЛИЩЕ.
-      В v1 был свой libWrite со своими id вида «p-…». Теперь запись
-      идёт через MKSHELF.saveAsm(name, asm, prog, data, id) — тот же
-      ключ pmk61/library и тот же формат { id, name, prog, data, asm,
-      savedAt }, что у кнопки ☰. Поэтому черновик, сделанный здесь,
-      сразу виден в ☰ и открывается кнопкой «В редактор» панели
-      «Ассемблер».
+   1. РАМКА БОЛЬШЕ НЕ СОЗДАЁТ КНОПКУ В ШАПКЕ.
+      В v1 и v2 она сама вставляла кнопку ✎ (addTopButton) — и это
+      было дублированием: ту же кнопку создаёт asm-button.js, как
+      кнопку ◫ создаёт map-button.js. Теперь разделение ровно как
+      у карты: панель рисует рамку, отдельный файл — кнопку,
+      topbar.js расставляет порядок.
 
-   4. УБРАН ОБМЕН .TXT.
-      Черновику внешний файл не нужен: он живёт в устройстве и уходит
-      в панель «Ассемблер». Обмен с внешним накопителем — только
-      у рабочих программ, и он уже сделан в ☰: галочки → «Сохранить
-      отмеченные в JSON» → и обратно «Загрузить из файла».
+   2. РАМКА ВСТАЁТ ПЕРЕД КАРТОЙ.
+      Обе панели вставляют себя перед #prog. Карта подключена раньше
+      и по умолчанию развёрнута (58vh), поэтому редактор оказывался
+      ПОД ней, и нажатие ✎ показывало карту. Теперь при монтировании
+      рамка встаёт первой в контейнере.
 
-   ЧТО В ШАПКЕ РАМКИ
+   3. ПРИ ОТКРЫТИИ КАРТА СВОРАЧИВАЕТСЯ.
+      Если она была раскрыта, open() её закрывает: экран освобождается
+      под редактор. Обратного действия нет — ◫ раскрывает карту как
+      раньше.
 
-     ▸ · «Ассемблер» · в памяти N яч. · 💾 · 📂 · → · ⛶
+   ЧТО В РАМКЕ
 
-     💾  Черновик  — текст в хранилище, без кодов
-     📂  Списки    — черновики и рабочие, двумя разделами
-     →   В ассемблер — текст в панель «Ассемблер» вкладки «Код»
+     ▸ · «Ассемблер» · в памяти N яч. · · 💾 · 📂 · → · ⛶
+
+     💾  Черновик      — текст в хранилище, без кодов
+     📂  Списки        — черновики и рабочие, двумя разделами
+     →   В ассемблер   — текст в панель «Ассемблер» вкладки «Код»
      ⛶   Развернуть на весь экран
 
    ПОЧЕМУ IFRAME, А НЕ ПОЛЕ ВНУТРИ ПАНЕЛИ
 
    asm-page.html — рабочая страница: поле с нумерацией строк, клавиатура
-   key61.js, справка. Переносить её в модуль — переписать всё и заново
-   проверить. В iframe она работает ровно так, как работает сейчас,
-   и остаётся доступной отдельной страницей как резерв.
+   key61.js, справочник команд. Переносить её в модуль — переписать всё
+   и заново проверить. В iframe она работает ровно так, как на отдельной
+   странице, и остаётся доступной по прямой ссылке как резерв.
 
-   ПОЧЕМУ НЕТ postMessage ДЛЯ ТЕКСТА
+   СВЯЗЬ С КАЛЬКУЛЯТОРОМ
 
-   asm-page.html и калькулятор — один origin (greagre.github.io), поэтому
-   текст читается напрямую: MKAsmPage.getText(), а запись — через
-   MKAsmPage.setText(). Так же устроена связь у map-panel.
+   Один origin, поэтому текст читается и пишется напрямую:
+   MKAsmPage.getText() / MKAsmPage.setText() внутри iframe.
 
-   Страница сама шлёт «asmtoCalc» своей кнопкой «В калькулятор» —
-   это сообщение перехватывается и превращается в «В ассемблер»:
-   текст не попадает в память, а встаёт в поле панели «Ассемблер».
+   Страница шлёт «asmtoCalc» своей кнопкой «В калькулятор» — это
+   сообщение перехватывается и превращается в «В ассемблер»:
+   текст встаёт в поле панели «Ассемблер», ПАМЯТЬ НЕ ТРОГАЕТСЯ.
+   Коды в память кладёт только панель «Ассемблер» (asm-editor.js).
 
    ГДЕ ЧТО ЛЕЖИТ
 
-     • pmk61/library — общее хранилище программ и текстов.
-       Запись с кодом prog и текстом asm — рабочая программа.
+     • pmk61/library — общее хранилище (читает и пишет shelf.js).
+       Запись с prog и asm — рабочая программа.
        Запись только с asm — черновик.
-     • pmk61/asmsrc — текст для панели «Ассемблер»; тот же ключ,
-       что читает asm-editor.js.
-     • pmk61/asmfolded, pmk61/asmlast — свёрнута ли рамка и имя
-       последнего черновика.
+     • pmk61/asmsrc   — текст для панели «Ассемблер».
+     • pmk61/asmfolded — свёрнута ли рамка.
+     • pmk61/asmlast   — имя последнего открытого черновика.
 
-   ПОДКЛЮЧЕНИЕ
+   ПОДКЛЮЧЕНИЕ (как у карты: панель → кнопка → topbar)
 
-     <script src="asm-panel.js?v=2"></script>
-
-   Ставится после map-button.js и до collapse.js: панель должна
-   существовать, когда collapse.js собирает список сворачиваемых рамок.
+     <script src="map-panel.js?v=2"></script>
+     <script src="map-button.js?v=9"></script>
+     <script src="asm-panel.js?v=3"></script>
+     <script src="asm-button.js?v=2"></script>
+     <script src="topbar.js?v=3"></script>
    ========================================================= */
 (function (global) {
   'use strict';
 
-  var VERSION = 2;
+  var VERSION = 3;
   var PAGE = 'asm-page.html';
   var ID = 'asmPanel';
   var FRAME_ID = 'asmFrame';
@@ -239,7 +232,7 @@
       try { return String(a.getText() == null ? '' : a.getText()); } catch (e) {}
     }
     var d = doc();
-    var area = d && d.getElementById('src');
+    var area = d && (d.getElementById('src') || d.getElementById('asmSrc'));
     return area ? String(area.value || '') : '';
   }
 
@@ -250,7 +243,7 @@
     }
     var d = doc();
     var fr = frame();
-    var area = d && d.getElementById('src');
+    var area = d && (d.getElementById('src') || d.getElementById('asmSrc'));
     if (!area) return false;
     area.value = String(t == null ? '' : t);
     try {
@@ -266,7 +259,7 @@
   function hookFrame() {
     var d = doc();
     if (!d) return false;
-    var area = d.getElementById('src');
+    var area = d.getElementById('src') || d.getElementById('asmSrc');
     if (!area) return false;
     if (area.getAttribute('data-mk-hooked') === '1') return true;
     area.setAttribute('data-mk-hooked', '1');
@@ -350,7 +343,6 @@
   function isDraft(p) {
     if (!p || typeof p.asm !== 'string' || !p.asm.trim()) return false;
     if (!Array.isArray(p.prog) || !p.prog.length) return true;
-    /* запись из «Собрать и сохранить» без единой значащей ячейки — тоже черновик */
     for (var i = 0; i < p.prog.length; i++) {
       if ((Number(p.prog[i]) & 0xFF) !== CODE_NOP) return false;
     }
@@ -392,8 +384,6 @@
 
     if (clash) {
       if (isWork(clash)) {
-        /* Имя занято рабочей программой — её коды терять нельзя,
-           поэтому черновик уходит под своим именем. */
         var alt = name + ' (черновик)';
         var okWork = global.confirm
           ? global.confirm('«' + name + '» — рабочая программа с кодами (' +
@@ -414,16 +404,11 @@
     var entry = null;
     if (global.MKSHELF && typeof global.MKSHELF.saveAsm === 'function') {
       try {
-        /* prog не передан: у новой записи кодов не будет, у существующего
-           черновика они и так пустые. Рабочие записи мы сюда не пускаем
-           проверкой выше. */
         entry = global.MKSHELF.saveAsm(name, text, [], {});
       } catch (e) { entry = null; }
     }
 
     if (!entry) {
-      /* Запасной путь: та же библиотека и тот же формат, если shelf.js
-         не успел загрузиться. */
       var arr2 = libRead();
       var old = byName(arr2, name);
       var rec = {
@@ -613,8 +598,6 @@
       } catch (e) {}
     }
 
-    /* Запасной путь, если панель ещё не смонтирована: кладём текст
-       в те же ключ и поле, что читает asm-editor.js. */
     if (global.MKSHELF) {
       try { global.MKSHELF.writeAsm(text); } catch (e) {}
       try { global.MKSHELF.putAsmToField(text); } catch (e) {}
@@ -738,6 +721,7 @@
     var body = document.createElement('div');
     body.className = 'mk-asm-body';
 
+    /* Та же схема, что у карты: внутри рамки — готовая страница. */
     var fr = document.createElement('iframe');
     fr.id = FRAME_ID;
     fr.setAttribute('title', 'Редактор ассемблера');
@@ -783,57 +767,65 @@
     if (full && isFolded()) setFolded(false);
   }
 
-  /* ---------- кнопка в шапке калькулятора ---------- */
-
-  function addTopButton() {
-    if (document.getElementById('asmBtn')) return true;
-    var top = document.querySelector('.top');
-    if (!top) return false;
-
-    var b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'topbtn';
-    b.id = 'asmBtn';
-    b.textContent = '✎';
-    b.title = 'Редактор ассемблера';
-    b.setAttribute('aria-label', 'Редактор ассемблера');
-    b.addEventListener('click', function () { open(); });
-
-    var shelf = document.getElementById('shelfOpen');
-    if (shelf && shelf.parentNode === top) top.insertBefore(b, shelf);
-    else top.appendChild(b);
-    return true;
+  /* ---------- порядок панелей ----------
+     Обе рамки — карта и редактор — вставляют себя перед #prog.
+     Карта подключена раньше, поэтому оказывалась СВЕРХУ и закрывала
+     редактор своим развёрнутым телом. Ставим редактор первым. */
+  function beforeMap() {
+    var box = document.getElementById(ID);
+    if (!box || !box.parentNode) return;
+    var map = document.getElementById('mapPanel');
+    if (!map || map.parentNode !== box.parentNode) return;
+    try {
+      var kids = box.parentNode.children;
+      for (var i = 0; i < kids.length; i++) {
+        if (kids[i] === box) return;      /* уже выше карты */
+        if (kids[i] === map) { box.parentNode.insertBefore(box, map); return; }
+      }
+    } catch (e) {}
   }
 
   /* ---------- установка ---------- */
 
   function mount() {
-    if (document.getElementById(ID)) return true;
+    if (document.getElementById(ID)) { beforeMap(); return true; }
 
     var prog = document.getElementById('prog');
     if (!prog || !prog.parentNode) return false;
 
     injectCss();
     prog.parentNode.insertBefore(buildPanel(), prog);
+    beforeMap();
 
     paintFold();
-    addTopButton();
     return true;
   }
 
   function open() {
     if (!mount()) return false;
+
+    /* Карта могла занять экран: сворачиваем её, иначе человек видит
+       карту, а редактор остаётся под ней. */
+    try {
+      if (global.MKMapPanel && typeof global.MKMapPanel.isOpen === 'function' &&
+          typeof global.MKMapPanel.close === 'function' && global.MKMapPanel.isOpen()) {
+        global.MKMapPanel.close();
+      }
+    } catch (e) {}
+
     setFolded(false);
 
     var tab = document.querySelector('#tabs button[data-tab="code"]');
     if (tab) { try { tab.click(); } catch (e) {} }
+
+    beforeMap();
 
     var panel = document.getElementById(ID);
     if (panel && panel.scrollIntoView) {
       try { panel.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (e) {}
     }
 
-    setTimeout(function () { hookFrame(); paintInfo(); }, 200);
+    setTimeout(function () { hookFrame(); paintInfo(); beforeMap(); }, 200);
     hint('Редактор открыт. Набрал текст → 💾 черновик или → в панель «Ассемблер». ' +
          'В память кладёт только панель «Ассемблер».');
     return true;
