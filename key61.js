@@ -1,43 +1,51 @@
 /* =========================================================
-   pmk61ext / key61.js  v5
+   pmk61ext / key61.js  v6
    Виртуальная клавиатура МК-61 для страницы asm-page.html.
 
-   ЧТО НОВОГО В v5
+   ЧТО НОВОГО В v6
 
-   1. ТРИ РЯДА НА СЛОЙ. Раньше было пять-шесть рядов, клавиатура
-      съедала пол-экрана. Теперь каждый слой — ровно три ряда по 8
-      кнопок (командные) или по 11 (буквенные).
+   1. ДВУХЭТАПНЫЙ ВВОД (двойной тап).
+      Первый тап по кнопке: она подсвечивается, и в строке над сеткой
+      появляется ПОЛНОЕ название команды и пояснение, что она делает.
+      Вставки ещё нет.
+      Второй тап по той же кнопке: команда вставляется в текст.
+      Тап по другой кнопке переносит подсветку на неё.
 
-   2. ОБЩИЙ РЯД ВНИЗУ: «пробел», «⏎», «⌫». Эти три кнопки больше НЕ
-      повторяются в каждом слое — они один раз под сеткой и работают
-      всегда, включая выбор регистра, байта и метки.
+      Одинарным нажатием работают только:
+        — вкладки слоёв (Осн / F / K / Перех / АБВ / ABC);
+        — шесть стрелок ◀ ▶ ▲ ▼ ⇤ ⇥;
+        — общий ряд: «пробел», «⏎», «⌫»;
+        — кнопки «метка», «F», «K»;
+        — выбор внутри команды (регистр, байт F0, метка перехода)
+          и кнопка «← назад» — это уже второй этап команды.
 
-   3. Раскладка как на обычной клавиатуре:
-      — командные слои: цифры 7-8-9 / 4-5-6 / 1-2-3, как на цифровом
-        блоке, операции справа от цифр;
-      — «АБВ»: ЙЦУКЕН в три ряда, как в русской раскладке;
-      — «ABC»: QWERTY в три ряда, как в латинской.
+   2. ВЕРХНИЙ РЯД В ОДНУ СТРОКУ.
+      Раньше вкладки и стрелки переносились на две строки и налезали
+      друг на друга. Теперь всё в одном ряду: вкладки слева (при
+      нехватке места прокручиваются вбок), стрелки справа, размер
+      кнопок одинаковый.
 
-   4. Убрана кнопка «ОШИБКА» (такой команды в asm61.js нет) и дубли
-      команд между слоями.
+   3. БУКВЕННЫЕ СЛОИ КАК НА СИСТЕМНОЙ КЛАВИАТУРЕ Android.
+      «АБВ»: ЙЦУКЕНГШЩЗХ (11) / ФЫВАПРОЛДЖЭ (10) / ЯЧСМИТЬБЮ (9),
+      ряды центрированы. «ABC»: QWERTYUIOP (10) / ASDFGHJKL (9) /
+      ZXCVBNM (7).
+      Символы «_ - . : ; # /» переехали в слой «Перех» — для имён
+      меток и комментариев.
 
-   ЧТО СОХРАНЕНО ИЗ v3/v2
+   ЧТО СОХРАНЕНО ИЗ v5
 
-   Шесть стрелок ◀ ▶ ▲ ▼ ⇤ ⇥ — в ряду вкладок, справа.
-   «F» и «K» в основном слое открывают свои слои.
-   Выбор регистра, второго байта F0 и метки из текста.
-   Нажатия на pointerdown с preventDefault — системная клавиатура
-   Android не выезжает, страница не прыгает.
+   Три ряда на слой, общий ряд внизу, выбор регистра, байта F0 и
+   метки из текста, нажатия на pointerdown с preventDefault.
 
    КАК СВЯЗАНО СО СТРАНИЦЕЙ
 
    Нужен window.MKAsmPage с методами insertToken, insertPlain,
-   backspace, newline, space, getText, move (необязательно).
+   backspace, newline, space, getText, move.
    ========================================================= */
 (function (global) {
   'use strict';
 
-  var VERSION = 5;
+  var VERSION = 6;
 
   var REGS = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C', 'D', 'E'];
 
@@ -61,9 +69,9 @@
     ['end', '⇥', 'в конец строки']
   ];
 
-  /* ---------- слои: ровно три ряда каждый ----------
-     Командные — 8 колонок, буквенные — 11. Порядок цифр такой же,
-     как на цифровом блоке обычной клавиатуры: 789 сверху, 123 снизу. */
+  /* ---------- слои ----------
+     Командные — по 8 кнопок в ряд. Буквенные — как на Android:
+     11 / 10 / 9 и 10 / 9 / 7, ряды центрируются. */
 
   var LAYERS = [
     {
@@ -97,29 +105,29 @@
       id: 'jump',
       title: 'Перех',
       rows: [
-        ['БП', 'ПП', 'F L0', 'F L1', 'F L2', 'F L3', 'метка', '.page'],
-        ['F X≠0', 'F X≥0', 'F X<0', 'F X=0', 'F0', '.page 1', '.page 2', '.page 3'],
-        ['.page 4', 'НОП', 'С/П', 'В/О', 'CX', 'ВП', 'В↑', '↔']
+        ['БП', 'ПП', 'F L0', 'F L1', 'F L2', 'F L3', 'F X≠0', 'F X=0'],
+        ['F X≥0', 'F X<0', 'F0', '.page', 'метка', 'НОП', 'С/П', 'В/О'],
+        [';', ':', '#', '_', '-', '.', '/', 'CX']
       ]
     },
     {
       id: 'abv',
       title: 'АБВ',
-      cls: 'k61-abv',
+      cls: 'k61-letters',
       rows: [
         ['Й', 'Ц', 'У', 'К', 'Е', 'Н', 'Г', 'Ш', 'Щ', 'З', 'Х'],
         ['Ф', 'Ы', 'В', 'А', 'П', 'Р', 'О', 'Л', 'Д', 'Ж', 'Э'],
-        ['Я', 'Ч', 'С', 'М', 'И', 'Т', 'Ь', 'Б', 'Ю', 'Ё', 'Ъ']
+        ['Я', 'Ч', 'С', 'М', 'И', 'Т', 'Ь', 'Б', 'Ю']
       ]
     },
     {
       id: 'abc',
       title: 'ABC',
-      cls: 'k61-abc',
+      cls: 'k61-letters',
       rows: [
-        ['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P', '.', '_'],
-        ['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L', ':', ';', '-'],
-        ['Z', 'X', 'C', 'V', 'B', 'N', 'M', '#', '/', 'метка', ' ', ' ']
+        ['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P'],
+        ['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L'],
+        ['Z', 'X', 'C', 'V', 'B', 'N', 'M']
       ]
     }
   ];
@@ -137,12 +145,109 @@
     ['28', '29', '2A', '2B', '2C', '2D', '2E', '2F']
   ];
 
+  /* ---------- пояснения к кнопкам (верхняя строка клавиатуры) ---------- */
+
+  var DESCR = {
+    '0': 'Цифра 0 — ввод разряда числа',
+    '1': 'Цифра 1 — ввод разряда числа',
+    '2': 'Цифра 2 — ввод разряда числа',
+    '3': 'Цифра 3 — ввод разряда числа',
+    '4': 'Цифра 4 — ввод разряда числа',
+    '5': 'Цифра 5 — ввод разряда числа',
+    '6': 'Цифра 6 — ввод разряда числа',
+    '7': 'Цифра 7 — ввод разряда числа',
+    '8': 'Цифра 8 — ввод разряда числа',
+    '9': 'Цифра 9 — ввод разряда числа',
+    '÷': 'Деление: X ÷ Y, результат в X',
+    '×': 'Умножение: X × Y, результат в X',
+    '−': 'Вычитание: Y − X, результат в X',
+    '+': 'Сложение: Y + X, результат в X',
+    'CX': 'Очистить регистр X (содержимое стека сдвигается)',
+    'ВП': 'Ввод порядка числа (умножение на степень десяти)',
+    'В↑': 'Ввод числа в стек: X копируется в Y',
+    '↔': 'Обменять X и Y местами',
+    'X→П': 'Записать X в регистр П — сначала тапни, потом выбери номер',
+    'П→X': 'Прочитать регистр П в X — сначала тапни, потом выбери номер',
+    'С/П': 'Стоп/пуск: остановка программы и запуск с этого места',
+    'В/О': 'Возврат к началу программы, адрес 00',
+    'F': 'Слой F — все функции: sin, cos, tg, логарифмы, корень',
+    'K': 'Слой K — команды K: модуль, целая часть, логика',
+    'SIN': 'Синус угла из X (угол в радианах или градусах)',
+    'COS': 'Косинус угла из X',
+    'TG': 'Тангенс угла из X',
+    'ARCSIN': 'Арксинус X',
+    'ARCCOS': 'Арккосинус X',
+    'ARCTG': 'Арктангенс X',
+    'Y→X': 'Скопировать Y в X, не меняя стек',
+    'π': 'Ввести число π',
+    '10^X': 'Десять в степени X',
+    'E^X': 'Экспонента: e в степени X',
+    'LG': 'Десятичный логарифм X',
+    'LN': 'Натуральный логарифм X',
+    '√': 'Квадратный корень из X',
+    'X²': 'Квадрат X',
+    '1/X': 'Обратная величина: 1/X',
+    'X^Y': 'Возведение Y в степень X',
+    'F◯': 'Обход: переход через ячейку 00',
+    'K °→′': 'Перевод градусов в минуты',
+    'K °→′″': 'Перевод градусов в минуты и секунды',
+    'K °←′″': 'Обратный перевод из минут и секунд',
+    'K °←′': 'Обратный перевод из минут',
+    'K °→"': 'Перевод в секунды',
+    'НОП': 'Пустая операция (нет операции)',
+    '.page': 'Начать новую страницу памяти',
+    'БП': 'Безусловный переход — тапни и выбери метку',
+    'ПП': 'Вызов подпрограммы — тапни и выбери метку',
+    'F L0': 'Цикл по регистру 0 — тапни и выбери метку',
+    'F L1': 'Цикл по регистру 1 — тапни и выбери метку',
+    'F L2': 'Цикл по регистру 2 — тапни и выбери метку',
+    'F L3': 'Цикл по регистру 3 — тапни и выбери метку',
+    'F X≠0': 'Переход, если X не равен нулю — выбери метку',
+    'F X≥0': 'Переход, если X больше или равен нулю — выбери метку',
+    'F X<0': 'Переход, если X меньше нуля — выбери метку',
+    'F X=0': 'Переход, если X равен нулю — выбери метку',
+    'F0': 'Расширенная команда — тапни и выбери второй байт',
+    'метка': 'Поставить новое имя метки отдельной строкой',
+    'K ЗН': 'Смена знака X',
+    'K |X|': 'Модуль X',
+    'K [X]': 'Целая часть X',
+    'K {X}': 'Дробная часть X',
+    'K MAX': 'Максимум из X и Y',
+    'K СЧ': 'Случайное число',
+    'K AND': 'Логическое И над X и Y',
+    'K OR': 'Логическое ИЛИ над X и Y',
+    'K XOR': 'Исключающее ИЛИ над X и Y',
+    'K ИНВ': 'Инверсия X',
+    'K -': 'Вычитание в K-режиме',
+    'K ×': 'Умножение в K-режиме',
+    'K ÷': 'Деление в K-режиме',
+    'K 1': 'Сдвиг на один разряд',
+    'K 2': 'Сдвиг на два разряда',
+    'K БП': 'Косвенный переход по адресу из регистра',
+    'K ПП': 'Косвенный вызов по адресу из регистра',
+    'K X≠0': 'Проверка X≠0 с регистром',
+    'K X=0': 'Проверка X=0 с регистром',
+    'K X<0': 'Проверка X<0 с регистром',
+    'K X≥0': 'Проверка X≥0 с регистром',
+    'K X→П': 'Запись X в регистр по косвенному адресу',
+    'K П→X': 'Чтение регистра по косвенному адресу',
+    ';': 'Точка с запятой — начало комментария до конца строки',
+    ':': 'Двоеточие — ставится после имени метки',
+    '#': 'Решётка — знак номера в тексте',
+    '_': 'Подчёркивание — допускается в имени метки',
+    '-': 'Дефис в имени или комментарии',
+    '.': 'Точка в тексте',
+    '/': 'Дробная черта в тексте'
+  };
+
   /* ---------- состояние ---------- */
 
   var pending = null;
   var layer = 'main';
   var root = null;
-  var hintEl = null;
+  var prevEl = null;      /* строка с названием команды */
+  var selTok = null;      /* выбранная (первый тап) кнопка */
+  var selEl = null;
 
   function api() {
     return (global.MKAsmPage && typeof global.MKAsmPage === 'object') ? global.MKAsmPage : null;
@@ -201,90 +306,142 @@
     }
   }
 
-  /* ---------- нажатия ---------- */
+  /* ---------- строка предпросмотра ---------- */
 
-  function flashHint(text) {
-    if (!hintEl) return;
-    hintEl.textContent = text || '';
-    hintEl.classList.toggle('show', !!text);
+  function isLetter(tok) {
+    return tok.length === 1 && /[A-Za-zА-Яа-яЁё]/.test(tok);
   }
 
-  function clearPending() {
-    pending = null;
-    flashHint('');
+  function describe(tok) {
+    if (DESCR[tok]) return DESCR[tok];
+    if (isLetter(tok)) return 'Буква «' + tok + '» — вставится в имя метки или комментарий';
+    return 'Вставить «' + tok + '» в текст';
   }
+
+  function showPreview(tok) {
+    if (!prevEl) return;
+    prevEl.innerHTML = '';
+    var b = document.createElement('b');
+    b.textContent = tok;
+    var d = document.createElement('span');
+    d.textContent = ' — ' + describe(tok);
+    prevEl.appendChild(b);
+    prevEl.appendChild(d);
+    prevEl.classList.add('on');
+  }
+
+  function clearPreview(text) {
+    if (!prevEl) return;
+    prevEl.innerHTML = '';
+    if (text) {
+      var s = document.createElement('span');
+      s.textContent = text;
+      prevEl.appendChild(s);
+    }
+    prevEl.classList.toggle('on', !!text);
+  }
+
+  function setSel(tok, el) {
+    if (selEl && selEl.classList) selEl.classList.remove('sel');
+    selTok = tok;
+    selEl = el;
+    if (el && el.classList) el.classList.add('sel');
+    showPreview(tok);
+  }
+
+  function dropSel() {
+    if (selEl && selEl.classList) selEl.classList.remove('sel');
+    selTok = null;
+    selEl = null;
+    clearPreview('Тапни кнопку — здесь появится её название, второй тап вставит');
+  }
+
+  /* ---------- выбор внутри команды ---------- */
 
   function chooseReg(reg) {
     var cmd = pending && pending.cmd ? pending.cmd : 'X→П';
-    clearPending();
+    pending = null;
     send(cmd + ' ' + reg);
+    dropSel();
     render();
   }
 
   function chooseJump(name) {
     var cmd = pending && pending.cmd ? pending.cmd : 'БП';
-    clearPending();
+    pending = null;
     send(cmd + ' ' + name);
+    dropSel();
     render();
   }
 
   function chooseByte(b) {
-    clearPending();
+    pending = null;
     send('F0 ' + b);
+    dropSel();
     render();
   }
 
   function startPending(kind, cmd) {
+    dropSel();
     pending = { kind: kind, cmd: cmd };
-    if (kind === 'reg') flashHint(cmd + ' — выбери регистр');
-    else if (kind === 'jump') flashHint(cmd + ' — выбери метку');
-    else if (kind === 'byte') flashHint('F0 — выбери второй байт');
     render();
   }
 
+  /* ---------- прямое действие (второй тап или кнопки без подтверждения) ---------- */
+
   function onKey(tok) {
-    /* общий ряд — работает в любом слое и в любом выборе */
     if (tok === '⌫') { call('backspace'); return; }
     if (tok === '⏎') { call('newline'); return; }
     if (tok === 'пробел') { call('space'); return; }
 
-    /* метка: своё имя с двоеточием, всегда отдельной строкой */
     if (tok === 'метка') { send(nextLabelName() + ':'); return; }
 
-    /* буквенные слои: каждый символ вставляется как есть */
     if (layer === 'abv' || layer === 'abc') { sendChar(tok); return; }
 
-    /* F и K — переключатели слоёв */
-    if (tok === 'F') { layer = 'f'; clearPending(); render(); return; }
-    if (tok === 'K') { layer = 'k'; clearPending(); render(); return; }
+    if (tok === 'F') { layer = 'f'; dropSel(); render(); return; }
+    if (tok === 'K') { layer = 'k'; dropSel(); render(); return; }
 
     if (REG_CMDS.indexOf(tok) >= 0) { startPending('reg', tok); return; }
     if (JUMPS.indexOf(tok) >= 0) { startPending('jump', tok); return; }
     if (tok === 'F0') { startPending('byte', 'F0'); return; }
-    if (tok === '.page') { send('.page'); return; }
 
     send(tok);
   }
 
-  /* ---------- стили клавиатуры ----------
-     Дописываются отсюда, чтобы правка раскладки не требовала трогать
-     asm-page.html: три ряда и общий ряд настраиваются в одном месте. */
+  /* кнопки, которым второй тап не нужен */
+  var SINGLE = { '⌫': 1, '⏎': 1, 'пробел': 1, 'метка': 1, 'F': 1, 'K': 1 };
+
+  /* ---------- стили ---------- */
 
   function injectStyle() {
-    if (document.getElementById('k61-style')) return;
+    var old = document.getElementById('k61-style');
+    if (old && old.parentNode) old.parentNode.removeChild(old);
     var s = document.createElement('style');
     s.id = 'k61-style';
     s.textContent = [
-      '.k61 .k61-grid{grid-template-columns:repeat(8,1fr)}',
-      '.k61 .k61-grid.k61-abv,.k61 .k61-grid.k61-abc{grid-template-columns:repeat(12,1fr)}',
-      '.k61 .k61-grid.k61-reg{grid-template-columns:repeat(5,1fr)}',
-      '.k61 .k61-grid.k61-byte{grid-template-columns:repeat(8,1fr)}',
-      '.k61 .k61-grid.k61-labels{grid-template-columns:repeat(4,1fr)}',
-      '.k61 .k61-key{padding:10px 1px;font-size:12.5px}',
-      '.k61 .k61-grid.k61-abv .k61-key,.k61 .k61-grid.k61-abc .k61-key{padding:12px 0;font-size:13px}',
-      '.k61 .k61-grid.k61-byte .k61-key{font-size:12px;padding:9px 0}',
-      '.k61 .k61-common{display:grid;grid-template-columns:2fr 1fr 1fr;gap:6px;margin-top:6px}',
-      '.k61 .k61-common .k61-key{padding:11px 2px}'
+      /* верхний ряд: одна строка, вкладки прокручиваются, стрелки справа */
+      '.k61 .k61-tabs{display:flex;flex-wrap:nowrap;align-items:center;gap:4px;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;margin-bottom:6px;padding-bottom:2px}',
+      '.k61 .k61-tab{flex:0 0 auto;padding:6px 8px;font-size:12px;line-height:1.1;border-radius:8px}',
+      '.k61 .k61-nav{flex:0 0 auto;display:flex;gap:2px;margin-left:auto;padding-left:4px}',
+      '.k61 .k61-move{flex:0 0 auto;width:26px;height:28px;padding:0;font-size:12px;line-height:26px;text-align:center;border-radius:7px}',
+
+      /* строка названия команды — постоянной высоты, чтобы раскладка не прыгала */
+      '.k61 .k61-prev{display:flex;align-items:center;gap:2px;min-height:34px;padding:4px 9px;margin-bottom:6px;background:var(--field);border:1px solid var(--line);border-radius:9px;font-size:12px;line-height:1.3;color:var(--muted)}',
+      '.k61 .k61-prev.on{color:var(--ink);border-color:var(--accent)}',
+      '.k61 .k61-prev b{color:var(--accent);font:600 13px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;flex:0 0 auto}',
+
+      /* сетка: каждый ряд — свой flex-ряд */
+      '.k61 .k61-row{display:flex;gap:5px;margin-bottom:5px}',
+      '.k61 .k61-row .k61-key{flex:1 1 0;min-width:0}',
+      '.k61 .k61-row.k61-letters{justify-content:center}',
+      '.k61 .k61-row.k61-letters .k61-key{flex:0 0 8.6%;padding:11px 0;font-size:13px}',
+
+      '.k61 .k61-key{padding:11px 1px;font-size:12.5px}',
+      '.k61 .k61-key.sel{border-color:var(--accent);color:var(--accent);font-weight:700;background:var(--hl)}',
+      '.k61 .k61-common{display:grid;grid-template-columns:2fr 1fr 1fr;gap:5px;margin-top:7px}',
+      '.k61 .k61-common .k61-key{padding:12px 2px;font-size:13px}',
+      '.k61 .k61-back{margin-top:6px;width:100%;font-size:12.5px;padding:8px}',
+      '.k61 .k61-note{font-size:12px;color:var(--muted);margin:4px 0;line-height:1.4}'
     ].join('\n');
     document.head.appendChild(s);
   }
@@ -315,7 +472,6 @@
     for (var m = 0; m < MOVES.length; m++) {
       var mb = document.createElement('button');
       mb.type = 'button';
-      /* без k61-key: нажатие обрабатывает страница по data-move */
       mb.className = 'k61-move';
       mb.textContent = MOVES[m][1];
       mb.title = MOVES[m][2];
@@ -327,29 +483,28 @@
     root.appendChild(bar);
   }
 
-  function renderGrid(rows, cls) {
-    var g = document.createElement('div');
-    g.className = 'k61-grid' + (cls ? ' ' + cls : '');
+  function renderRows(rows, cls) {
     for (var r = 0; r < rows.length; r++) {
+      var row = document.createElement('div');
+      row.className = 'k61-row' + (cls ? ' ' + cls : '');
       for (var c = 0; c < rows[r].length; c++) {
         var val = rows[r][c];
-        if (val === ' ' || val === '') continue;   /* пустая клетка */
+        if (val === ' ' || val === '') continue;
         var b = btn(val);
         b.setAttribute('data-k', val);
-        g.appendChild(b);
+        row.appendChild(b);
       }
+      root.appendChild(row);
     }
-    root.appendChild(g);
   }
 
-  /* общий ряд: один на все слои, повторять его в каждом слое не нужно */
   function renderCommon() {
     var g = document.createElement('div');
     g.className = 'k61-common';
-    var keys = [['пробел', 'k61-sp'], ['⏎', ''], ['⌫', '']];
+    var keys = ['пробел', '⏎', '⌫'];
     for (var i = 0; i < keys.length; i++) {
-      var b = btn(keys[i][0], keys[i][1]);
-      b.setAttribute('data-k', keys[i][0]);
+      var b = btn(keys[i]);
+      b.setAttribute('data-k', keys[i]);
       g.appendChild(b);
     }
     root.appendChild(g);
@@ -358,17 +513,19 @@
   function render() {
     if (!root) return;
     root.innerHTML = '';
+    selEl = null;
 
-    hintEl = document.createElement('div');
-    hintEl.className = 'k61-hint';
-    root.appendChild(hintEl);
-
-    if (pending && pending.kind === 'reg') flashHint(pending.cmd + ' — выбери регистр');
-    if (pending && pending.kind === 'byte') flashHint('F0 — выбери второй байт');
-    if (pending && pending.kind === 'jump') flashHint(pending.cmd + ' — выбери метку');
+    prevEl = document.createElement('div');
+    prevEl.className = 'k61-prev';
+    root.appendChild(prevEl);
 
     if (pending && pending.kind === 'reg') {
-      renderGrid(REG_ROWS, 'k61-reg');
+      var b0 = document.createElement('div');
+      b0.className = 'k61-prev on';
+      b0.innerHTML = '<b>' + pending.cmd + '</b><span> — выбери номер регистра</span>';
+      root.replaceChild(b0, prevEl);
+      prevEl = b0;
+      renderRows(REG_ROWS);
       var b1 = btn('← назад', 'k61-back');
       b1.setAttribute('data-back', '1');
       root.appendChild(b1);
@@ -377,31 +534,12 @@
     }
 
     if (pending && pending.kind === 'byte') {
-      renderGrid(BYTE_ROWS, 'k61-byte');
-      var b2 = btn('← назад', 'k61-back');
-      b2.setAttribute('data-back', '1');
-      root.appendChild(b2);
-      renderCommon();
-      return;
-    }
-
-    if (pending && pending.kind === 'jump') {
-      var names = labels();
-      if (!names.length) {
-        var note = document.createElement('div');
-        note.className = 'k61-note';
-        note.textContent = 'В тексте пока нет меток. Поставь метку кнопкой «метка» — тогда переходы покажут список.';
-        root.appendChild(note);
-      } else {
-        var g = document.createElement('div');
-        g.className = 'k61-grid k61-labels';
-        for (var i = 0; i < names.length; i++) {
-          var b = btn(names[i]);
-          b.setAttribute('data-jump', names[i]);
-          g.appendChild(b);
-        }
-        root.appendChild(g);
-      }
+      var b2 = document.createElement('div');
+      b2.className = 'k61-prev on';
+      b2.innerHTML = '<b>F0</b><span> — выбери второй байт команды</span>';
+      root.replaceChild(b2, prevEl);
+      prevEl = b2;
+      renderRows(BYTE_ROWS);
       var b3 = btn('← назад', 'k61-back');
       b3.setAttribute('data-back', '1');
       root.appendChild(b3);
@@ -409,12 +547,47 @@
       return;
     }
 
+    if (pending && pending.kind === 'jump') {
+      var b4 = document.createElement('div');
+      b4.className = 'k61-prev on';
+      b4.innerHTML = '<b>' + pending.cmd + '</b><span> — выбери метку или адрес</span>';
+      root.replaceChild(b4, prevEl);
+      prevEl = b4;
+
+      var names = labels();
+      if (!names.length) {
+        var note = document.createElement('div');
+        note.className = 'k61-note';
+        note.textContent = 'В тексте пока нет меток. Поставь метку кнопкой «метка» — тогда переходы покажут список.';
+        root.appendChild(note);
+      } else {
+        for (var i = 0; i < names.length; i += 4) {
+          var row = document.createElement('div');
+          row.className = 'k61-row';
+          for (var j = i; j < i + 4 && j < names.length; j++) {
+            var bj = btn(names[j]);
+            bj.setAttribute('data-jump', names[j]);
+            row.appendChild(bj);
+          }
+          root.appendChild(row);
+        }
+      }
+      var b5 = btn('← назад', 'k61-back');
+      b5.setAttribute('data-back', '1');
+      root.appendChild(b5);
+      renderCommon();
+      return;
+    }
+
     renderTabs();
+
     var cur = null;
     for (var k = 0; k < LAYERS.length; k++) if (LAYERS[k].id === layer) cur = LAYERS[k];
     if (!cur) cur = LAYERS[0];
-    renderGrid(cur.rows, cur.cls || '');
+    renderRows(cur.rows, cur.cls || '');
     renderCommon();
+
+    clearPreview('Тапни кнопку — здесь появится её название, второй тап вставит');
   }
 
   /* ---------- события ---------- */
@@ -428,10 +601,10 @@
     if (!el) return;
     ev.preventDefault();
 
-    if (el.getAttribute('data-back')) { clearPending(); render(); return; }
+    if (el.getAttribute('data-back')) { pending = null; dropSel(); render(); return; }
 
     var lay = el.getAttribute('data-layer');
-    if (lay) { layer = lay; clearPending(); render(); return; }
+    if (lay) { layer = lay; pending = null; dropSel(); render(); return; }
 
     var jump = el.getAttribute('data-jump');
     if (jump) { chooseJump(jump); return; }
@@ -439,10 +612,22 @@
     var k = el.getAttribute('data-k');
     if (k === null) return;
 
+    /* выбор внутри команды — одинарный тап */
     if (pending && pending.kind === 'reg') { chooseReg(k); return; }
     if (pending && pending.kind === 'byte') { chooseByte(k); return; }
 
-    onKey(k);
+    /* кнопки без подтверждения */
+    if (SINGLE[k] && k !== 'метка' && k !== 'F' && k !== 'K') { onKey(k); return; }
+    if (k === 'метка' || k === 'F' || k === 'K') { onKey(k); return; }
+
+    /* двухэтапный ввод: первый тап — показать название, второй — вставить */
+    if (selTok === k) {
+      var tok = k;
+      dropSel();
+      onKey(tok);
+      return;
+    }
+    setSel(k, el);
   }
 
   /* ---------- монтирование ---------- */
@@ -451,7 +636,9 @@
     if (!container) return false;
     injectStyle();
     root = container;
-    root.className = (root.className ? root.className + ' ' : '') + 'k61';
+    if (root.className.indexOf('k61') < 0){
+      root.className = (root.className ? root.className + ' ' : '') + 'k61';
+    }
     root.addEventListener(PRESS, onPress, { passive: false });
     render();
     return true;
@@ -473,11 +660,13 @@
     mount: mount,
     render: render,
     layers: LAYERS,
+    descr: DESCR,
     regs: REGS,
     regCmds: REG_CMDS,
     jumps: JUMPS,
     moves: MOVES,
-    setLayer: function (id) { layer = id; render(); },
-    pending: function () { return pending; }
+    setLayer: function (id) { layer = id; dropSel(); render(); },
+    pending: function () { return pending; },
+    selected: function () { return selTok; }
   };
 })(window);
