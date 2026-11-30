@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Тесты редактора ассемблера</title>
+<style>
+  :root{
+    --bg:#e7e9e3; --panel:#f4f5ef; --ink:#20231c; --muted:#6d7165;
+    --line:#c3c7b9; --ok:#1f7a44; --bad:#b5342b; --skip:#8a7a2b; --accent:#3b5fa8;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--bg); color:var(--ink);
+    font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;
+    padding:10px 10px 40px;
+  }
+  h1{font-size:17px;margin:4px 0 2px}
+  .sub{color:var(--muted);font-size:12px;margin-bottom:10px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:10px}
+  .sum{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-weight:700;font-size:15px}
+  .pill{padding:2px 9px;border-radius:20px;font-size:13px;border:1px solid var(--line);background:#fff;font-weight:600}
+  .pill.ok{color:var(--ok);border-color:#9dc7ae}
+  .pill.bad{color:var(--bad);border-color:#d9a49f}
+  .pill.skip{color:var(--skip);border-color:#cfc48f}
+  .row{display:flex;gap:8px;padding:7px 8px;border-bottom:1px solid #dfe2d7;align-items:flex-start}
+  .row:last-child{border-bottom:0}
+  .row .ic{flex:0 0 20px;font-weight:700;text-align:center}
+  .row .nm{flex:1;min-width:0}
+  .row .dt{display:block;color:var(--muted);font-size:12px;word-break:break-word}
+  .row.pass .ic{color:var(--ok)}
+  .row.fail .ic{color:var(--bad)}
+  .row.fail{background:#fbeeec}
+  .row.skip .ic{color:var(--skip)}
+  button{
+    font:inherit;font-weight:600;padding:8px 14px;border-radius:8px;
+    border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer;
+  }
+  button:active{transform:translateY(1px)}
+  .err{background:#fbeeec;border:1px solid #d9a49f;color:#7d211a;border-radius:10px;padding:10px;margin-bottom:10px;font-size:13px}
+  .stamp{font-size:11px;color:var(--muted)}
+  #frame{width:1px;height:1px;border:0;position:absolute;left:-9999px;top:0;opacity:0;pointer-events:none}
+  code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px}
+</style>
+</head>
+<body>
+
+<h1>Тесты редактора ассемблера</h1>
+<div class="sub">Прогон запускается сам при открытии страницы</div>
+
+<div id="boot" class="card">Загружаю asm-page.html…</div>
+
+<div id="fatal" class="err" hidden></div>
+
+<div class="card" id="sumcard" hidden>
+  <div class="sum">
+    <span>Всего: <span id="tTotal">0</span></span>
+    <span class="pill ok">прошло: <span id="tPass">0</span></span>
+    <span class="pill bad">упало: <span id="tFail">0</span></span>
+    <span class="pill skip">пропущено: <span id="tSkip">0</span></span>
+  </div>
+  <div style="margin-top:9px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+    <button id="again" type="button">Прогнать снова</button>
+    <span class="stamp" id="stamp"></span>
+  </div>
+</div>
+
+<div class="card" id="listcard" hidden>
+  <div id="list"></div>
+</div>
+
+<iframe id="frame" title="asm-page"></iframe>
+
+<script>
+(function(){
+  "use strict";
+
+  var frame = document.getElementById('frame');
+  var boot = document.getElementById('boot');
+  var fatal = document.getElementById('fatal');
+  var sumcard = document.getElementById('sumcard');
+  var listcard = document.getElementById('listcard');
+  var list = document.getElementById('list');
+
+  var results = [];
+  var running = false;
+
+  function esc(s){
+    return String(s == null ? '' : s).replace(/[&<>]/g, function(c){
+      return c === '&' ? '&amp;' : c === '<' ? '&lt;' : '&gt;';
+    });
+  }
+
+  function add(name, status, detail){
+    results.push({ name: name, status: status, detail: detail || '' });
+  }
+
+  function pass(name, detail){ add(name, 'pass', detail); }
+  function fail(name, detail){ add(name, 'fail', detail); }
+  function skip(name, detail){ add(name, 'skip', detail); }
+
+  function guard(name, fn, arg){
+    try { fn(arg); }
+    catch (e) { fail(name, 'исключение: ' + (e && e.message ? e.message : e)); }
+  }
+
+  function draw(){
+    var passN = 0, failN = 0, skipN = 0;
+    list.innerHTML = '';
+    results.forEach(function(r){
+      if (r.status === 'pass') passN++;
+      else if (r.status === 'fail') failN++;
+      else skipN++;
+      var row = document.createElement('div');
+      row.className = 'row ' + r.status;
+      row.innerHTML =
+        '<div class="ic">' + (r.status === 'pass' ? '✓' : r.status === 'fail' ? '✕' : '–') + '</div>' +
+        '<div class="nm">' + esc(r.name) + (r.detail ? '<span class="dt">' + esc(r.detail) + '</span>' : '') + '</div>';
+      list.appendChild(row);
+    });
+    document.getElementById('tTotal').textContent = results.length;
+    document.getElementById('tPass').textContent = passN;
+    document.getElementById('tFail').textContent = failN;
+    document.getElementById('tSkip').textContent = skipN;
+    sumcard.hidden = false;
+    listcard.hidden = false;
+  }
+
+  function getWin(){ try { return frame.contentWindow; } catch (e) { return null; } }
+  function getDoc(){ try { return frame.contentDocument; } catch (e) { return null; } }
+
+  function run(){
+    if (running) return;
+    running = true;
+    results = [];
+    boot.hidden = true;
+    fatal.hidden = true;
+
+    var w = getWin();
+    var d = getDoc();
+
+    if (!w || !d) {
+      fatal.hidden = false;
+      fatal.textContent = 'Не удалось открыть asm-page.html: нет доступа к содержимому iframe.';
+      running = false;
+      return;
+    }
+
+    var P = w.MKAsmPage;
+    var K = w.MKKey61;
+    var A = w.MKAsm;
+
+    /* 1. Страница жива */
+    if (d.body) pass('asm-page.html загрузилась', 'title: ' + (d.title || '—'));
+    else fail('asm-page.html загрузилась', 'нет body');
+
+    /* 2. Версии */
+    if (K && K.version) pass('key61.js подключён', 'версия ' + K.version);
+    else fail('key61.js подключён', 'MKKey61 или его version не найдены');
+
+    if (A) pass('asm61.js подключён', 'MKAsm найден');
+    else fail('asm61.js подключён', 'MKAsm не найден');
+
+    /* 3. Мост страницы */
+    if (!P) {
+      fail('мост MKAsmPage доступен', 'на странице нет window.MKAsmPage');
+    } else {
+      pass('мост MKAsmPage доступен', 'найден');
+
+      guard('getText() возвращает строку', function(){
+        var t = P.getText();
+        if (typeof t === 'string') pass('getText() возвращает строку', 'длина ' + t.length);
+        else fail('getText() возвращает строку', 'вернулось: ' + typeof t);
+      });
+
+      guard('insertToken вставляет команду', function(){
+        var before = P.getText();
+        P.insertToken('SIN');
+        var after = P.getText();
+        if (after.indexOf('SIN') !== -1) pass('insertToken вставляет команду', 'текст вырос на ' + (after.length - before.length));
+        else fail('insertToken вставляет команду', 'SIN не появился: «' + after + '»');
+      });
+
+      guard('insert добавляет аргумент через пробел', function(){
+        P.insertToken('X→П');
+        P.insert('4');
+        var t = P.getText();
+        if (/X→П\s+4/.test(t)) pass('insert добавляет аргумент через пробел', 'получилось «X→П 4»');
+        else fail('insert добавляет аргумент через пробел', 'текст: «' + t + '»');
+      });
+
+      guard('insertPlain вставляет буквы как есть', function(){
+        P.insertPlain('цикл:');
+        var t = P.getText();
+        if (t.indexOf('цикл:') !== -1) pass('insertPlain вставляет буквы как есть', 'кириллица и двоеточие на месте');
+        else fail('insertPlain вставляет буквы как есть', 'текст: «' + t + '»');
+      });
+
+      guard('newline переводит строку', function(){
+        var before = P.getText().split('\n').length;
+        P.newline();
+        var after = P.getText().split('\n').length;
+        if (after === before + 1) pass('newline переводит строку', before + ' → ' + after);
+        else fail('newline переводит строку', 'было строк ' + before + ', стало ' + after);
+      });
+
+      guard('backspace удаляет знак', function(){
+        var before = P.getText();
+        P.backspace();
+        var after = P.getText();
+        if (after.length === before.length - 1) pass('backspace удаляет знак', 'длина ' + before.length + ' → ' + after.length);
+        else fail('backspace удаляет знак', 'длина ' + before.length + ' → ' + after.length);
+      });
+    }
+
+    /* 4. Сборка */
+    if (!A || !A.assemble) {
+      fail('MKAsm.assemble доступен', 'метод не найден');
+    } else {
+      var src = '01 41 61 60 12 41 5D 00 02 61 50';
+      var want = ['01','41','61','60','12','41','5D','00','02','61','50'];
+      guard('сборка программы на 11 байт', function(){
+        var r = A.assemble(src);
+        if (!r) { fail('сборка программы на 11 байт', 'assemble вернул пусто'); return; }
+        var codes = (r.cells || []).map(function(c){
+          if (typeof c === 'string') return c.toUpperCase();
+          if (c && typeof c.code === 'string') return c.code.toUpperCase();
+          return String(c);
+        });
+        if (codes.length !== want.length) {
+          fail('сборка программы на 11 байт', 'ячеек ' + codes.length + ' вместо ' + want.length + '; ошибки: ' + JSON.stringify(r.errors || []));
+          return;
+        }
+        pass('сборка программы на 11 байт', 'ячеек ' + codes.length);
+        var diff = [];
+        for (var i = 0; i < want.length; i++) {
+          if (codes[i].replace(/^0x/i, '') !== want[i]) diff.push(i + ': ' + codes[i] + ' ≠ ' + want[i]);
+        }
+        if (!diff.length) pass('коды совпадают с ожидаемыми', want.join(' '));
+        else fail('коды совпадают с ожидаемыми', diff.join('; '));
+      });
+    }
+
+    /* 5. Кнопки не врут */
+    if (K && K.descr && A && A.assemble) {
+      var service = /^(метка|пробел|ввод|назад|вставить|новая строка|\.page|←|→|⇤|⇥|◀|▶|▲|▼)$/i;
+      var unknown = [], skipped = [], checked = 0;
+      Object.keys(K.descr).forEach(function(tok){
+        if (service.test(tok)) { skipped.push(tok); return; }
+        if (tok.length < 1) return;
+        checked++;
+        try {
+          var r = A.assemble(tok);
+          var msg = ((r && r.errors) || []).map(function(e){ return (e && (e.msg || e.message)) || String(e); }).join(' ');
+          if (/неизвестн/i.test(msg)) unknown.push(tok);
+        } catch (e) {
+          unknown.push(tok + ' (' + (e && e.message) + ')');
+        }
+      });
+      if (!checked) {
+        skip('ни один токен клавиатуры не отвергнут ассемблером', 'в descr нет проверяемых токенов');
+      } else if (!unknown.length) {
+        pass('ни один токен клавиатуры не отвергнут ассемблером', 'проверено ' + checked + ', служебных пропущено ' + skipped.length);
+      } else {
+        fail('ни один токен клавиатуры не отвергнут ассемблером', 'неизвестные: ' + unknown.join(', '));
+      }
+    } else {
+      skip('ни один токен клавиатуры не отвергнут ассемблером', 'нужны MKKey61.descr и MKAsm');
+    }
+
+    /* 6. Раскладка */
+    if (K && K.layers) {
+      var layers = [];
+      try {
+        if (typeof K.layers === 'object' && K.layers.length !== undefined) layers = K.layers;
+        else layers = Object.keys(K.layers);
+      } catch (e) { layers = []; }
+      if (layers.length >= 5) pass('слоёв клавиатуры не меньше пяти', 'найдено ' + layers.length);
+      else fail('слоёв клавиатуры не меньше пяти', 'найдено ' + layers.length);
+    } else {
+      skip('слоёв клавиатуры не меньше пяти', 'MKKey61.layers не найден');
+    }
+
+    var kb = d.getElementById('kb');
+    if (kb) {
+      var tabs = kb.querySelectorAll('.k61-tab');
+      var rows = kb.querySelectorAll('.k61-row');
+      var moves = kb.querySelectorAll('.k61-move, [data-move]');
+      if (tabs.length >= 5) pass('вкладки слоёв нарисованы', tabs.length + ' вкладок');
+      else fail('вкладки слоёв нарисованы', 'вкладок ' + tabs.length);
+      if (rows.length >= 3) pass('сетка слоя нарисована', rows.length + ' рядов в активном слое');
+      else fail('сетка слоя нарисована', 'рядов ' + rows.length);
+      if (moves.length >= 6) pass('стрелки на месте', moves.length + ' кнопок движения');
+      else fail('стрелки на месте', 'найдено ' + moves.length + ', ожидалось 6');
+    } else {
+      fail('контейнер клавиатуры найден', 'нет элемента #kb');
+    }
+
+    var stamp = new Date();
+    document.getElementById('stamp').textContent =
+      'key61 ' + (K && K.version ? K.version : '?') +
+      ' · asm-page запущен ' + stamp.toLocaleString('ru-RU');
+
+    draw();
+    running = false;
+  }
+
+  function restart(){
+    boot.hidden = false;
+    boot.textContent = 'Перезагружаю asm-page.html…';
+    sumcard.hidden = true;
+    listcard.hidden = true;
+    frame.src = 'asm-page.html?t=' + Date.now();
+  }
+
+  frame.addEventListener('load', function(){
+    setTimeout(run, 700);
+  });
+
+  frame.addEventListener('error', function(){
+    fatal.hidden = false;
+    fatal.textContent = 'asm-page.html не открылась: проверь, что файл есть в репозитории.';
+  });
+
+  document.getElementById('again').addEventListener('click', restart);
+
+  /* Автозапуск */
+  restart();
+})();
+</script>
+</body>
+</html>
