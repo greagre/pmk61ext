@@ -1,47 +1,37 @@
 /* =========================================================
-   pmk61ext / collapse.js  (v7, 30.11.2026)
+   pmk61ext / collapse.js  (v8, 30.11.2026)
 
    СВОРАЧИВАНИЕ ПАНЕЛЕЙ + (только для ассемблера и кодов)
    КОПИРОВАНИЕ, РАЗВОРОТ И РАСТЯГИВАНИЕ
 
-   ЧТО ИСПРАВЛЕНО В v7 (30.11.2026)
+   ЧТО ИСПРАВЛЕНО В v8 (30.11.2026)
 
-   Запрос: «перестали сворачиваться вкладки все — то есть ассемблер,
-   коды и нажатия; у листинга нет заголовка, желательно, чтобы он тоже
-   весь сворачивался; при сворачивании должны остаться заголовки,
-   а всё остальное свернуться».
+   Запрос: «растянул окошко ассемблера, чтобы посмотреть код, а потом
+   свернул программу — и на экране пусто: шапка есть, содержимого нет».
 
-   ПРИЧИНА ПЕРВАЯ — панель перерисовывает себя сама.
-   asm-editor.js, codes-panel.js и ext61-ui.js перестраивают содержимое
-   своих панелей. Вместе с содержимым исчезала обёртка .pmk-fold-body
-   и шапка с треугольником, а признак data-pmk-fold="1" на самой панели
-   оставался. Дальше слой видел «уже собрано» и ничего не пересобирал:
-   шапки нет, тела нет, сворачивать нечем.
+   ПРИЧИНА — конфликт запомненной высоты с полноэкранным режимом.
+   Растягивание ставит телу панели inline-стиль height. При развороте (⛶)
+   тело становится flex-элементом на весь экран, но inline-высота остаётся
+   и перебивает flex. Если в момент разворота панель была свёрнута или
+   высота успела записаться нулевой (у скрытого тела offsetHeight = 0),
+   тело получало height:0 — шапка видна, под ней пусто.
 
-   Теперь перед ранним выходом слой ПРОВЕРЯЕТ, что шапка и тело реально
-   лежат в панели. Нет — обёртка собирается заново, состояние
-   сворачивания при этом сохраняется.
+   ЧТО СДЕЛАНО
 
-   ПРИЧИНА ВТОРАЯ — треугольник не реагировал.
-   Обработчик клика висел на шапке и первым делом отбрасывал любой клик
-   по кнопке (closest('button')) — то есть ровно по самому треугольнику.
-   Работал только клик по пустому месту заголовка, и то не всегда:
-   каждый повторный проход добавлял в шапку ещё одну кнопку и ещё один
-   обработчик.
-
-   Теперь обработчик ОДИН на весь документ (делегирование): клик ловится
-   по шапке, кнопка-треугольник переключает как надо, а кнопки ⧉ и ⛶
-   выходят из обработки сами через собственный stopPropagation.
-
-   ПРИЧИНА ТРЕТЬЯ — у листинга не было шапки.
-   extProg и extJumpLog не отдают ни h3, ни div.prog-head в момент
-   сборки (содержимое появляется позже), поэтому панель не оборачивалась
-   вовсе. Теперь, если своей шапки нет, слой создаёт её сам — с названием
-   панели («Листинг расширения», «Переходы банков»). Сворачивается всё,
-   кроме этой шапки.
+   1. При входе в full с тела снимается inline-высота, при выходе —
+      возвращается прежняя (или берётся из памяти).
+   2. В CSS для full добавлен height:auto!important и правило, которое
+      не даёт скрыть тело, даже если панель осталась помеченной свёрнутой.
+   3. Высота меньше 140 px не применяется: такая запись считается битой.
+   4. Сохранённая высота не применяется к свёрнутой и развёрнутой панели.
+   5. storeH ничего не пишет, если тело скрыто (offsetHeight = 0).
+   6. Клик по шапке в полноэкранном режиме больше не «сворачивает в пустоту»:
+      он закрывает разворот и возвращает панель в рамку.
 
    ЧТО БЫЛО РАНЬШЕ
 
+   v7 — починено сворачивание: проверка целостности обёртки, один
+        делегированный обработчик клика, своя шапка для листингов.
    v6 — откат добавок в листингах: у extProg и extJumpLog остался только
         треугольник, без ⧉, ⛶ и язычка.
    v5 — ручное растягивание язычком; высота в pmk61/panelh.
@@ -58,13 +48,6 @@
      extProg     «Листинг расширения» да     —   —   —
      extJumpLog  «Переходы банков»    да     —   —   —
 
-   ПОЧЕМУ ОТДЕЛЬНЫМ ФАЙЛОМ, А НЕ ПРАВКОЙ ПАНЕЛЕЙ
-
-   asm-editor.js — 38 000 знаков, codes-panel.js и ext61-ui.js держат
-   ссылки на свои поля в замыкании. Слой находит панель по id, ставит
-   в шапку кнопки и перемещает содержимое в обёртку. Перемещение узлов
-   ссылок не ломает: панели продолжают работать со своими элементами.
-
    ГДЕ ЗАПОМИНАЕТСЯ
 
    Сворачивание — pmk61/folded. Высота — pmk61/panelh (ассемблер и коды).
@@ -80,6 +63,7 @@
 
   var KEY = 'pmk61/folded';
   var HKEY = 'pmk61/panelh';
+  var MIN_H = 140;
 
   /* Панели по id: состояние по умолчанию, что разрешено и как называть.
      title нужен там, где своей шапки у панели нет — слой нарисует её сам. */
@@ -161,14 +145,20 @@
   }
 
   /* У листингов язычка нет, значит и запомненной высоты быть не должно:
-     иначе панель осталась бы обрезанной с того раза, когда он был. */
+     иначе панель осталась бы обрезанной с того раза, когда он был.
+     Заодно выбрасываются битые записи (0 и меньше MIN_H) — из-за них
+     тело могло стать нулевой высоты (v8). */
   function dropHeightsForNoGrip() {
     loadHeights();
     var changed = false;
-    for (var i = 0; i < PANELS.length; i++) {
-      if (PANELS[i].grip) continue;
-      if (heights[PANELS[i].id]) {
-        delete heights[PANELS[i].id];
+    var ids = Object.keys(heights);
+    for (var i = 0; i < ids.length; i++) {
+      var id = ids[i];
+      var rec = heights[id];
+      var bad = !rec || !rec.h || Number(rec.h) < MIN_H;
+      var noGrip = !gripOn(id);
+      if (bad || noGrip) {
+        delete heights[id];
         changed = true;
       }
     }
@@ -177,14 +167,16 @@
 
   function maxH() {
     var vh = global.innerHeight || 640;
-    return Math.max(160, Math.round(vh * 0.92));
+    return Math.max(200, Math.round(vh * 0.92));
   }
 
   function applyBodyHeight(panel, h) {
     var body = panel.querySelector('.pmk-fold-body');
     if (!body) return null;
+    var n = Math.round(Number(h));
+    if (!n || n < MIN_H) return null;
     panel.dataset.hfixed = '1';
-    body.style.height = h + 'px';
+    body.style.height = n + 'px';
     body.style.maxHeight = 'none';
     body.style.overflow = 'auto';
     return body;
@@ -192,10 +184,13 @@
 
   function applySavedH(panel, id) {
     if (!gripOn(id)) return;
+    if (panel.classList.contains('is-full')) return;
+    if (isFolded(id)) return;
     var all = loadHeights();
     var rec = all[id];
-    if (!rec || !rec.h) return;
-    var body = applyBodyHeight(panel, rec.h);
+    var h = rec && rec.h ? Math.round(Number(rec.h)) : 0;
+    if (!h || h < MIN_H) return;
+    var body = applyBodyHeight(panel, h);
     if (!body) return;
     if (rec.ta && rec.ta.length) {
       var tas = body.querySelectorAll('textarea');
@@ -208,7 +203,9 @@
   function storeH(panel, id) {
     if (!gripOn(id)) return;
     var body = panel.querySelector('.pmk-fold-body');
-    if (!body) return;
+    /* Скрытое тело даёт offsetHeight = 0 — такую «высоту» не записываем,
+       иначе панель откроется пустой (v8). */
+    if (!body || !body.offsetHeight) return;
     var tas = body.querySelectorAll('textarea');
     var ta = [];
     for (var i = 0; i < tas.length; i++) ta.push(tas[i].offsetHeight);
@@ -306,7 +303,12 @@
       '.pmk-fold.is-full{position:fixed;inset:0;z-index:1200;margin:0;border:0;border-radius:0;',
         'display:flex;flex-direction:column;padding:10px;overflow:auto;',
         'background:var(--bg,#eae6d8);box-shadow:0 0 0 100vmax rgba(0,0,0,.35)}',
-      '.pmk-fold.is-full > .pmk-fold-body{flex:1 1 auto;min-height:0;overflow:auto}',
+      /* В full тело всегда тянется по высоте: inline-высота от растягивания
+         не должна перебивать flex, иначе получается пустой экран (v8). */
+      '.pmk-fold.is-full > .pmk-fold-body{flex:1 1 auto;min-height:0;overflow:auto;',
+        'height:auto!important;max-height:none!important}',
+      /* Даже если панель осталась помеченной свёрнутой, в full тело видно. */
+      '.pmk-fold.is-full[data-folded="1"] > .pmk-fold-body{display:block!important}',
       '.pmk-fold.is-full > .pmk-fold-head{padding:2px 2px 0;margin-bottom:6px}',
 
       /* Кнопка копирования листинга в шапке #prog (это не панель,
@@ -469,7 +471,7 @@
       e.preventDefault();
       var dy = e.clientY - drag.y0;
       if (Math.abs(dy) > drag.moved) drag.moved = Math.abs(dy);
-      var nh = Math.max(110, Math.min(drag.h0 + dy, maxH()));
+      var nh = Math.max(MIN_H, Math.min(drag.h0 + dy, maxH()));
       if (!applyBodyHeight(panel, nh)) return;
       for (var i = 0; i < drag.tas.length; i++) {
         var o = drag.tas[i];
@@ -507,12 +509,34 @@
     if (!panel) return;
     if (!toolsOn(id)) return;
 
+    var body = panel.querySelector('.pmk-fold-body');
+
     if (v) {
+      /* В пустоту не разворачиваем: сначала показываем тело (v8). */
       if (isFolded(id)) setFolded(id, false);
       if (fullId && fullId !== id) setFull(fullId, false);
       fullId = id;
+
+      /* Снимаем inline-высоту от растягивания, но помним её, чтобы
+         вернуть при выходе. */
+      if (body) {
+        if (body.dataset.pmkSavedH == null) {
+          body.dataset.pmkSavedH = body.style.height || '';
+        }
+        body.style.height = '';
+        body.style.maxHeight = '';
+        body.style.overflow = '';
+        delete panel.dataset.hfixed;
+      }
     } else {
       if (fullId === id) fullId = null;
+      if (body && body.dataset.pmkSavedH != null) {
+        var saved = body.dataset.pmkSavedH;
+        delete body.dataset.pmkSavedH;
+        var n = parseInt(saved, 10);
+        if (n && n >= MIN_H) applyBodyHeight(panel, n);
+        else applySavedH(panel, id);
+      }
     }
 
     panel.classList.toggle('is-full', !!v);
@@ -733,6 +757,13 @@
       /* Поля и ссылки внутри шапки живут своей жизнью. */
       if (t.closest('input,select,textarea,a')) return;
 
+      /* В полноэкранном режиме клик по шапке не сворачивает панель
+         «в пустоту», а закрывает разворот (v8). */
+      if (panel.classList.contains('is-full')) {
+        setFull(panel.id, false);
+        return;
+      }
+
       setFolded(panel.id, !isFolded(panel.id));
     }, false);
   }
@@ -833,7 +864,7 @@
   }
 
   global.MKFold = {
-    version: 7,
+    version: 8,
     paint: paint,
     isFolded: isFolded,
     setFolded: setFolded,
@@ -865,13 +896,25 @@
       if (!p) return false;
       var n = Number(px);
       if (!n || n < 0) { resetH(p, id); return true; }
-      applyBodyHeight(p, Math.max(110, Math.min(n, maxH())));
+      applyBodyHeight(p, Math.max(MIN_H, Math.min(n, maxH())));
       storeH(p, id);
       return true;
     },
     resetHeight: function (id) {
       var p = document.getElementById(id);
       if (p && gripOn(id)) resetH(p, id);
+    },
+    /* Сброс всех запомненных высот — на случай, если панель открылась
+       пустой и надо вернуть заводскую высоту. */
+    resetAllHeights: function () {
+      loadHeights();
+      for (var i = 0; i < PANELS.length; i++) {
+        var p = document.getElementById(PANELS[i].id);
+        if (p) resetH(p, PANELS[i].id);
+      }
+      heights = {};
+      saveHeights();
+      return true;
     },
     heights: function () { return loadHeights(); },
 
