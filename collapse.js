@@ -1,35 +1,43 @@
 /* =========================================================
-   pmk61ext / collapse.js  (v8, 30.11.2026)
+   pmk61ext / collapse.js  (v9, 30.11.2026)
 
    СВОРАЧИВАНИЕ ПАНЕЛЕЙ + (только для ассемблера и кодов)
    КОПИРОВАНИЕ, РАЗВОРОТ И РАСТЯГИВАНИЕ
 
-   ЧТО ИСПРАВЛЕНО В v8 (30.11.2026)
+   ЧТО ИСПРАВЛЕНО В v9 (30.11.2026)
 
-   Запрос: «растянул окошко ассемблера, чтобы посмотреть код, а потом
-   свернул программу — и на экране пусто: шапка есть, содержимого нет».
+   Запрос: «у листинга так и нет заголовка — я представлял такой же,
+   как у ассемблера, карты, кодов и нажатий».
 
-   ПРИЧИНА — конфликт запомненной высоты с полноэкранным режимом.
-   Растягивание ставит телу панели inline-стиль height. При развороте (⛶)
-   тело становится flex-элементом на весь экран, но inline-высота остаётся
-   и перебивает flex. Если в момент разворота панель была свёрнута или
-   высота успела записаться нулевой (у скрытого тела offsetHeight = 0),
-   тело получало height:0 — шапка видна, под ней пусто.
+   ПРИЧИНА. В v8 шапкой для листинга бралась ЕГО СОБСТВЕННАЯ строка
+   со сводкой (элемент .prog-head: «F0: 0 · занято 11 из 105 · банк 0»).
+   Слой считал эту строку заголовком панели и своего названия не рисовал.
+   Плюс ext61-ui.js перерисовывает содержимое панели, вместе с ним
+   исчезала обёртка — и на месте шапки оставалась только сводка.
 
    ЧТО СДЕЛАНО
 
-   1. При входе в full с тела снимается inline-высота, при выходе —
-      возвращается прежняя (или берётся из памяти).
-   2. В CSS для full добавлен height:auto!important и правило, которое
-      не даёт скрыть тело, даже если панель осталась помеченной свёрнутой.
-   3. Высота меньше 140 px не применяется: такая запись считается битой.
-   4. Сохранённая высота не применяется к свёрнутой и развёрнутой панели.
-   5. storeH ничего не пишет, если тело скрыто (offsetHeight = 0).
-   6. Клик по шапке в полноэкранном режиме больше не «сворачивает в пустоту»:
-      он закрывает разворот и возвращает панель в рамку.
+   1. .prog-head больше НЕ считается шапкой панели. Заголовок рисуется
+      свой — с названием из PANELS, слева треугольник, как у остальных:
+          ▾  Листинг расширения
+      Строка со сводкой остаётся содержимым, уходит в тело панели.
+   2. За панелями листингов теперь следит MutationObserver: если
+      содержимое перерисовалось и шапку стёрло — обёртка собирается
+      заново сразу, не дожидаясь следующего клика.
+   3. Состояние «свёрнуто/развёрнуто» при пересборке сохраняется.
+
+   ЧТО КАКОЙ ПАНЕЛИ РАЗРЕШЕНО
+
+     Панель                        Свернуть  ⧉  ⛶  Язычок
+     asmPanel    «Ассемблер»          да     да  да  да
+     codesPanel  «Коды и нажатия»     да     да  да  да
+     extProg     «Листинг расширения» да     —   —   —
+     extJumpLog  «Переходы банков»    да     —   —   —
 
    ЧТО БЫЛО РАНЬШЕ
 
+   v8 — запомненная высота больше не конфликтует с полным экраном;
+        скрытое тело не пишет нулевую высоту; битые записи выбрасываются.
    v7 — починено сворачивание: проверка целостности обёртки, один
         делегированный обработчик клика, своя шапка для листингов.
    v6 — откат добавок в листингах: у extProg и extJumpLog остался только
@@ -39,14 +47,6 @@
    v3 — подгрузка projtag.js.
    v2 — поворот треугольника, раскрытие панели при фокусе из библиотеки,
         ловля поздно созданных панелей.
-
-   ЧТО КАКОЙ ПАНЕЛИ РАЗРЕШЕНО
-
-     Панель                        Свернуть  ⧉  ⛶  Язычок
-     asmPanel    «Ассемблер»          да     да  да  да
-     codesPanel  «Коды и нажатия»     да     да  да  да
-     extProg     «Листинг расширения» да     —   —   —
-     extJumpLog  «Переходы банков»    да     —   —   —
 
    ГДЕ ЗАПОМИНАЕТСЯ
 
@@ -81,6 +81,7 @@
   var debounceTimer = null;
   var fullId = null;
   var clickBound = false;
+  var watched = {};
 
   /* ---------- описание панели ---------- */
 
@@ -93,6 +94,12 @@
 
   function toolsOn(id) { return !!panelDef(id).tools; }
   function gripOn(id) { return !!panelDef(id).grip; }
+
+  function panelTitle(id) {
+    var p = document.getElementById(id);
+    var own = p ? (p.dataset.pmkTitle || '') : '';
+    return own || panelDef(id).title || id;
+  }
 
   /* ---------- состояние ---------- */
 
@@ -259,10 +266,15 @@
         '-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}',
       '.pmk-fold-head h3{margin:0;flex:1;min-width:0}',
 
-      /* Шапка, которую слой рисует сам (у панели своей нет). */
+      /* Шапка, которую слой рисует сам (у панели своей нет).
+         Сделана в размер и вид шапок «Ассемблера» и «Кодов и нажатий»:
+         треугольник слева, дальше название жирным. */
       '.pmk-fold-head--made{min-height:34px;padding:2px 0}',
       '.pmk-fold-t{flex:1 1 auto;min-width:0;font-weight:700;font-size:15px;',
-        'white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+        'line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+      /* У листингов своя строка-сводка (.prog-head) теперь просто
+         содержимое тела: без отступа сверху и без растяжения. */
+      '.pmk-fold-body > .prog-head{margin-top:0}',
 
       '.pmk-fold-btn{flex:none;width:30px;height:30px;display:inline-flex;align-items:center;',
         'justify-content:center;padding:0;border:1px solid rgba(127,127,127,.45);',
@@ -575,15 +587,15 @@
 
   /* ---------- шапка и тело ---------- */
 
+  /* Шапкой панели может быть только настоящий H3 (как у «Ассемблера»).
+     Строка .prog-head у листингов — это сводка, а не заголовок: её
+     оставляем содержимым (v9). */
   function findHead(panel) {
-    var h3 = null;
-    var progHead = null;
     for (var i = 0; i < panel.children.length; i++) {
       var ch = panel.children[i];
-      if (!h3 && ch.tagName === 'H3') h3 = ch;
-      if (!progHead && ch.classList && ch.classList.contains('prog-head')) progHead = ch;
+      if (ch.tagName === 'H3') return ch;
     }
-    return { h3: h3, progHead: progHead };
+    return null;
   }
 
   function ensureBody(panel, head) {
@@ -643,28 +655,24 @@
 
     injectCss();
 
-    var found = findHead(panel);
+    var h3 = findHead(panel);
     var head = null;
 
-    if (found.h3) {
+    if (h3) {
       /* Своя шапка с h3: оборачиваем в div, h3 остаётся настоящим h3. */
       head = document.createElement('div');
       head.className = 'pmk-fold-head';
-      panel.insertBefore(head, found.h3);
-      head.appendChild(found.h3);
-    } else if (found.progHead) {
-      /* Шапка листинга со сводкой: оставляем её саму, только добавляем
-         треугольник — сводку надо видеть и в свёрнутом виде. */
-      head = found.progHead;
-      head.classList.add('pmk-fold-head');
+      panel.insertBefore(head, h3);
+      head.appendChild(h3);
     } else {
-      /* Своей шапки нет вовсе (содержимое ext61-ui появляется позже).
-         Рисуем свою с названием панели, чтобы было что сворачивать. */
+      /* Своей шапки нет вовсе (так у обоих листингов: содержимое
+         появляется позже, а .prog-head — это сводка, не заголовок).
+         Рисуем шапку с названием, как у остальных вкладок (v9). */
       head = document.createElement('div');
       head.className = 'pmk-fold-head pmk-fold-head--made';
       var t = document.createElement('span');
       t.className = 'pmk-fold-t';
-      t.textContent = panel.dataset.pmkTitle || panelDef(id).title || id;
+      t.textContent = panelTitle(id);
       head.appendChild(t);
       panel.insertBefore(head, panel.firstChild);
     }
@@ -823,12 +831,34 @@
     } catch (e) {}
   }
 
+  /* Панели листингов перерисовывают СВОЁ содержимое (внутри себя),
+     а наблюдатель за document.body такие изменения не видит. Поэтому
+     у каждой панели свой наблюдатель: стёрли шапку — собираем заново (v9). */
+  function watchPanels() {
+    if (typeof MutationObserver === 'undefined') return;
+    for (var i = 0; i < PANELS.length; i++) {
+      (function (id) {
+        if (watched[id]) return;
+        var panel = document.getElementById(id);
+        if (!panel) return;
+        watched[id] = true;
+        try {
+          var mo = new MutationObserver(function () {
+            if (needsRebuild(panel)) paintSoon();
+          });
+          mo.observe(panel, { childList: true, subtree: false });
+        } catch (e) {}
+      })(PANELS[i].id);
+    }
+  }
+
   function boot() {
     injectCss();
     dropHeightsForNoGrip();
     bindClicks();
     paint();
     watchNewPanels();
+    watchPanels();
     watchProg();
     loadProjTag();
 
@@ -838,6 +868,7 @@
     var t = setInterval(function () {
       tries++;
       var done = paint();
+      watchPanels();
       ensureProgCopy();
       if (done >= PANELS.length || tries > 60) clearInterval(t);
     }, 500);
@@ -864,7 +895,7 @@
   }
 
   global.MKFold = {
-    version: 8,
+    version: 9,
     paint: paint,
     isFolded: isFolded,
     setFolded: setFolded,
@@ -889,6 +920,20 @@
     panelText: function (id) { return panelText(document.getElementById(id)); },
     tools: function (id) { return toolsOn(id); },
     grip: function (id) { return gripOn(id); },
+
+    /* Заголовки панелей — для проверки, что шапка нарисовалась. */
+    title: function (id) {
+      var p = document.getElementById(id);
+      if (!p) return '';
+      var t = p.querySelector('.pmk-fold-head .pmk-fold-t') ||
+              p.querySelector('.pmk-fold-head h3');
+      return t ? String(t.textContent || '').trim() : '';
+    },
+    titles: function () {
+      var out = {};
+      for (var i = 0; i < PANELS.length; i++) out[PANELS[i].id] = this.title(PANELS[i].id);
+      return out;
+    },
 
     height: function (id, px) {
       if (!gripOn(id)) return false;
