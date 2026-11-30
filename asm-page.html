@@ -38,123 +38,85 @@
     padding:10px 10px calc(20px + env(safe-area-inset-bottom));
     -webkit-tap-highlight-color:transparent;
   }
-  .hd{
-    display:flex;align-items:center;gap:10px;
-    padding:2px 0 10px;
-  }
-  .hd h1{
-    font-size:17px;margin:0;font-weight:600;letter-spacing:.2px;
-    flex:1 1 auto;
-  }
-  .hd button{
-    flex:0 0 auto;
-  }
+  .hd{display:flex;align-items:center;gap:8px;padding:2px 0 10px}
+  .hd h1{font-size:17px;margin:0;font-weight:600;letter-spacing:.2px;flex:1 1 auto}
+  .hd button{flex:0 0 auto}
   button{
-    font:inherit;
-    color:var(--ink);
-    background:var(--panel);
-    border:1px solid var(--line);
-    border-radius:10px;
-    padding:9px 12px;
-    cursor:pointer;
-    touch-action:manipulation;
-    -webkit-user-select:none;
-    user-select:none;
+    font:inherit;color:var(--ink);background:var(--panel);
+    border:1px solid var(--line);border-radius:10px;padding:9px 12px;
+    cursor:pointer;touch-action:manipulation;
+    -webkit-user-select:none;user-select:none;
   }
   button:active{transform:translateY(1px)}
   button.primary{border-color:var(--accent);color:var(--accent);font-weight:600}
+  button.on{border-color:var(--accent);color:var(--accent);font-weight:600}
   button.wide{width:100%}
 
   /* ---- поле с номерами строк ---- */
   .field{
-    position:relative;
-    display:flex;
-    background:var(--field);
-    border:1px solid var(--ink);
-    border-radius:12px;
-    overflow:hidden;
+    position:relative;display:flex;background:var(--field);
+    border:1px solid var(--ink);border-radius:12px;overflow:hidden;
   }
   .gutter{
-    flex:0 0 auto;
-    padding:10px 6px 10px 8px;
-    background:var(--panel);
-    border-right:1px solid var(--line);
-    color:var(--muted);
+    flex:0 0 auto;padding:10px 6px 10px 8px;background:var(--panel);
+    border-right:1px solid var(--line);color:var(--muted);
     font:14px/20px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
-    text-align:right;
-    user-select:none;
-    overflow:hidden;
-    min-width:34px;
+    text-align:right;user-select:none;overflow:hidden;min-width:34px;
   }
   .gutter .ln{height:20px;white-space:pre}
   .gutter .ln.bad{color:var(--err);font-weight:700}
   #src{
-    flex:1 1 auto;
-    min-height:44vh;
-    border:0;
-    outline:0;
-    resize:vertical;
-    background:transparent;
-    color:var(--ink);
-    padding:10px 10px;
+    flex:1 1 auto;min-height:38vh;border:0;outline:0;resize:vertical;
+    background:transparent;color:var(--ink);padding:10px 10px;
     font:14px/20px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
-    white-space:pre;
-    overflow:auto;
-    tab-size:2;
+    white-space:pre;overflow:auto;tab-size:2;
   }
+  #src[readonly]{cursor:default}
 
-  /* ---- кнопки вставки ---- */
-  .keys{
-    display:grid;
-    grid-template-columns:repeat(6,1fr);
-    gap:6px;
-    margin-top:10px;
-  }
+  /* ---- панель кнопок вставки ---- */
+  .keys{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:10px}
   .keys button{
-    padding:10px 4px;
-    font:13px/1.2 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
-    white-space:nowrap;
-    overflow:hidden;
-    text-overflow:ellipsis;
+    padding:10px 4px;font:13px/1.2 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
   }
-  .arrows{
-    display:grid;
-    grid-template-columns:repeat(6,1fr);
-    gap:6px;
-    margin-top:6px;
-  }
-  .arrows button{
-    padding:10px 2px;
-    font-size:15px;
-  }
-  .acts{
-    display:grid;
-    grid-template-columns:1fr 1fr;
-    gap:8px;
-    margin-top:12px;
-  }
+  .arrows{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:6px}
+  .arrows button{padding:10px 2px;font-size:15px}
+  .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
   .acts button.wide{grid-column:1 / -1}
+
+  /* ---- виртуальная клавиатура МК-61 ---- */
+  .k61{
+    margin-top:10px;background:var(--panel);border:1px solid var(--line);
+    border-radius:12px;padding:8px;
+  }
+  .k61-tabs{display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap}
+  .k61-tab{padding:6px 10px;font-size:13px;border-radius:8px}
+  .k61-tab.on{border-color:var(--accent);color:var(--accent);font-weight:600}
+  .k61-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+  .k61-grid.k61-byte{grid-template-columns:repeat(8,1fr)}
+  .k61-grid.k61-reg,.k61-grid.k61-labels{grid-template-columns:repeat(5,1fr)}
+  .k61-key{
+    padding:12px 2px;
+    font:13px/1.1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .k61-hint{font-size:12.5px;color:var(--muted);height:0;overflow:hidden}
+  .k61-hint.show{height:auto;margin-bottom:6px}
+  .k61-note{font-size:12.5px;color:var(--muted);margin:4px 0;line-height:1.45}
+  .k61-back{margin-top:6px;width:100%;font-size:13px}
 
   /* ---- вывод ---- */
   .out{
-    margin-top:12px;
-    background:var(--panel);
-    border:1px solid var(--line);
-    border-radius:10px;
-    padding:10px;
+    margin-top:12px;background:var(--panel);border:1px solid var(--line);
+    border-radius:10px;padding:10px;
     font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
-    word-break:break-word;
-    min-height:20px;
+    word-break:break-word;min-height:20px;
   }
   .out .ok{color:var(--ok)}
   .out .err{color:var(--err)}
   .out .codes{
-    margin-top:6px;
-    padding:8px;
-    background:var(--field);
-    border-radius:8px;
-    overflow-wrap:anywhere;
-    white-space:pre-wrap;
+    margin-top:6px;padding:8px;background:var(--field);border-radius:8px;
+    overflow-wrap:anywhere;white-space:pre-wrap;
   }
   .out ul{margin:6px 0 0;padding-left:18px}
   .out li{margin:2px 0}
@@ -163,12 +125,9 @@
   .lib{margin-top:16px}
   .lib h2{font-size:15px;margin:0 0 8px}
   .lib .item{
-    display:flex;align-items:center;gap:8px;
-    padding:8px 10px;
-    background:var(--panel);
-    border:1px solid var(--line);
-    border-radius:9px;
-    margin-bottom:6px;
+    display:flex;align-items:center;gap:8px;padding:8px 10px;
+    background:var(--panel);border:1px solid var(--line);
+    border-radius:9px;margin-bottom:6px;
   }
   .lib .item .nm{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .lib .item .sz{color:var(--muted);font:12px ui-monospace,monospace}
@@ -182,12 +141,13 @@
 <body>
 <div class="hd">
   <h1>Редактор ассемблера</h1>
+  <button id="btnEdit" type="button" title="Разрешить ввод с системной клавиатуры">Правка текста</button>
   <button id="btnToCalc" type="button" hidden>В калькулятор</button>
 </div>
 
 <div class="field">
   <div class="gutter" id="gutter"></div>
-  <textarea id="src" spellcheck="false" autocapitalize="off" autocorrect="off" wrap="off" placeholder="; здесь программа"></textarea>
+  <textarea id="src" spellcheck="false" autocapitalize="off" autocorrect="off" wrap="off" readonly placeholder="; здесь программа"></textarea>
 </div>
 
 <div class="keys" id="keys">
@@ -214,6 +174,8 @@
   <button type="button" data-move="end" title="в конец строки">⇥</button>
 </div>
 
+<div id="kb"></div>
+
 <div class="acts">
   <button type="button" id="btnBuild" class="primary">Собрать</button>
   <button type="button" id="btnFormat">Оформить</button>
@@ -231,10 +193,11 @@
 </div>
 
 <p class="hint">
-  Одна строка — одна команда. Метка — отдельной строкой с двоеточием.
-  Комментарий — после «;». Номера слева только для ориентира: в копию
-  и в сборку они не попадают. Стрелки ▲▼ двигают по строкам и сами
-  подкручивают поле, клавиатуру при этом не трогают.
+  Набирай кнопками клавиатуры МК-61 внизу: поле по умолчанию только для чтения,
+  поэтому системная клавиатура Android не выезжает. Слои «Осн», «F», «K»,
+  «Перех», «Регистры» переключаются кнопками сверху клавиатуры. Нужен ручной
+  ввод — включи «Правка текста» в шапке. Одна строка — одна команда,
+  метка отдельной строкой с двоеточием, комментарий после «;».
 </p>
 
 <script src="profiles.js?v=14"></script>
@@ -246,9 +209,10 @@
 
   var KEY_TEXT = 'pmk61ext/asm-page/text';
   var KEY_LIB  = 'pmk61ext/asm-page/lib';
+  var KEY_EDIT = 'pmk61ext/asm-page/edit';
   var MODEL    = 'mk-61-ext';
   var PAGES    = 4;
-  var VERSION  = 3;
+  var VERSION  = 4;
   var LINE_H   = 20;
 
   var ta = document.getElementById('src');
@@ -256,6 +220,7 @@
   var out = document.getElementById('out');
   var libList = document.getElementById('libList');
   var btnToCalc = document.getElementById('btnToCalc');
+  var btnEdit = document.getElementById('btnEdit');
 
   var TEMPLATE = [
     '; Название — что делает программа',
@@ -269,11 +234,9 @@
   var lastErrors = [];
 
   /* позиция курсора запоминается всегда, чтобы вставка и стрелки работали
-     и когда поле НЕ в фокусе (иначе пришлось бы фокусировать поле,
-     а Android на программный фокус открывает клавиатуру) */
+     и когда поле НЕ в фокусе (фокусировать нельзя: Android на программный
+     фокус открывает клавиатуру) */
   var pos = { start: 0, end: 0 };
-
-  /* ---------- служебное ---------- */
 
   function store(key, val){
     try{
@@ -321,9 +284,7 @@
     gutter.scrollTop = ta.scrollTop;
   }
 
-  function syncScroll(){
-    gutter.scrollTop = ta.scrollTop;
-  }
+  function syncScroll(){ gutter.scrollTop = ta.scrollTop; }
 
   /* ---------- текст ---------- */
 
@@ -375,7 +336,6 @@
     pos.start = caret;
     pos.end = caret;
 
-    /* курсор ставим только если поле уже в фокусе по воле пользователя */
     if (document.activeElement === ta){
       try{ ta.setSelectionRange(caret, caret); }catch(e){}
     }
@@ -385,10 +345,60 @@
     syncScroll();
   }
 
+  /* вставка ТОКЕНА языка ассемблера — то, чем пользуется клавиатура.
+     Правила:
+       — цифра после цифры склеивается: «4» и «2» дают «42»;
+       — новая команда встаёт с новой строки (стандарт оформления);
+       — в режиме ручной правки перенос не добавляется: человек сам решает.
+     Пробелы внутри токена («X→П 4») не трогаются. */
+  function insertToken(tok){
+    if (!tok) return;
+    clampPos();
+
+    var v = ta.value;
+    var before = v.slice(0, pos.start);
+    var after = v.slice(pos.end);
+    var lineBefore = before.slice(before.lastIndexOf('\n') + 1);
+    var manual = (document.activeElement === ta);
+
+    var isDigit = /^[0-9·]$/.test(tok);
+    var prevIsDigit = /[0-9·]$/.test(before);
+    var add;
+
+    if (isDigit && prevIsDigit){
+      add = tok;                                  /* 4 + 2 = 42 */
+    } else if (!lineBefore.replace(/\s+/g, '')){
+      add = tok;                                  /* строка пустая */
+    } else if (manual){
+      add = tok;                                  /* ручная правка: как просили */
+    } else {
+      add = '\n' + tok;                           /* новая команда — с новой строки */
+    }
+
+    ta.value = before + add + after;
+    var caret = pos.start + add.length;
+    pos.start = caret;
+    pos.end = caret;
+
+    if (manual){
+      try{ ta.setSelectionRange(caret, caret); }catch(e){}
+    }
+
+    store(KEY_TEXT, ta.value);
+    renderGutter();
+    scrollToCaret(caret);
+  }
+
   function move(kind){
     var v = ta.value;
     var focused = (document.activeElement === ta);
-    var capped = focused ? Math.min(Math.max(0, ta.selectionStart), v.length) : (clampPos(), pos.start);
+    var capped;
+    if (focused){
+      capped = Math.min(Math.max(0, ta.selectionStart), v.length);
+    } else {
+      clampPos();
+      capped = pos.start;
+    }
     var p = capped;
 
     if (kind === 'left'){
@@ -406,7 +416,7 @@
         p = 0;
       } else {
         var col = capped - st;
-        var prevEnd = st - 1;                       /* индекс \n предыдущей строки */
+        var prevEnd = st - 1;
         var prevStart = lineStartOf(v, prevEnd);
         p = prevStart + Math.min(col, prevEnd - prevStart);
       }
@@ -529,12 +539,15 @@
 
   function legacyCopy(v){
     try{
+      var wasReadonly = ta.readOnly;
+      ta.readOnly = false;
       ta.setSelectionRange(0, v.length);
       var done = document.execCommand('copy');
       try{ ta.setSelectionRange(pos.start, pos.end); }catch(e){}
-      flash(done ? 'Программа скопирована' : 'Не удалось скопировать — выдели текст вручную');
+      ta.readOnly = wasReadonly;
+      flash(done ? 'Программа скопирована' : 'Не удалось скопировать — включи «Правка текста» и выдели вручную');
     }catch(e){
-      flash('Не удалось скопировать — выдели текст вручную');
+      flash('Не удалось скопировать — включи «Правка текста» и выдели вручную');
     }
   }
 
@@ -554,15 +567,11 @@
   function libRead(){
     var raw = store(KEY_LIB);
     var arr = [];
-    if (raw){
-      try{ arr = JSON.parse(raw); }catch(e){ arr = []; }
-    }
+    if (raw){ try{ arr = JSON.parse(raw); }catch(e){ arr = []; } }
     return Array.isArray(arr) ? arr : [];
   }
 
-  function libWrite(arr){
-    store(KEY_LIB, JSON.stringify(arr));
-  }
+  function libWrite(arr){ store(KEY_LIB, JSON.stringify(arr)); }
 
   function libRender(){
     if (!libList) return;
@@ -622,10 +631,7 @@
 
   function libExport(){
     var arr = libRead();
-    if (!arr.length){
-      flash('Библиотека пуста — нечего выгружать');
-      return;
-    }
+    if (!arr.length){ flash('Библиотека пуста — нечего выгружать'); return; }
     var data = JSON.stringify({ version: 1, made: new Date().toISOString(), programs: arr }, null, 2);
     var blob = new Blob([data], { type: 'application/json' });
     var url = URL.createObjectURL(blob);
@@ -641,14 +647,27 @@
     flash('Файл asm-library.json выгружен');
   }
 
-  /* ---------- нажатия ---------- */
+  /* ---------- режим правки ---------- */
+
+  function setEdit(on){
+    ta.readOnly = !on;
+    btnEdit.classList.toggle('on', !!on);
+    store(KEY_EDIT, on ? '1' : '0');
+    if (!on && document.activeElement === ta) ta.blur();
+  }
+
+  btnEdit.addEventListener('click', function(){
+    setEdit(ta.readOnly);
+  });
+
+  /* ---------- нажатия панели ---------- */
 
   /* pointerdown приходит ДО перевода фокуса, поэтому поле не теряет фокус,
-     клавиатура не открывается и не закрывается, страница не прыгает.
-     mousedown для этого поздно: на Android он идёт после touchend. */
+     клавиатура не открывается и не закрывается, страница не прыгает. */
   var PRESS = window.PointerEvent ? 'pointerdown' : 'mousedown';
 
   function press(root, selector, fn){
+    if (!root) return;
     root.addEventListener(PRESS, function(ev){
       var b = ev.target && ev.target.closest ? ev.target.closest(selector) : null;
       if (!b) return;
@@ -657,7 +676,6 @@
     }, { passive: false });
   }
 
-  /* действия, которые должны срабатывать мгновенно и без фокуса */
   press(document.getElementById('keys'), 'button[data-ins]', function(b){
     insert(b.getAttribute('data-ins'));
   });
@@ -666,12 +684,9 @@
     move(b.getAttribute('data-move'));
   });
 
-  /* остальные кнопки — по клику, но фокус у поля всё равно не отбираем */
   document.addEventListener(PRESS, function(ev){
     var t = ev.target;
-    if (t && t.closest && t.closest('button')){
-      ev.preventDefault();
-    }
+    if (t && t.closest && t.closest('button')) ev.preventDefault();
   }, { passive: false });
 
   ta.addEventListener('input', function(){
@@ -734,6 +749,7 @@
   var saved = store(KEY_TEXT);
   setText(saved && saved.length ? saved : TEMPLATE);
   libRender();
+  setEdit(store(KEY_EDIT) === '1');
 
   var inFrame = (window.self !== window.top);
   if (inFrame) document.body.classList.add('embed');
@@ -748,9 +764,14 @@
     build: build,
     format: formatText,
     insert: insert,
-    hasFocus: function(){ return document.activeElement === ta; }
+    insertToken: insertToken,
+    caret: function(){ return pos.start; },
+    hasFocus: function(){ return document.activeElement === ta; },
+    isEdit: function(){ return !ta.readOnly; },
+    setEdit: setEdit
   };
 })();
 </script>
+<script src="key61.js?v=1"></script>
 </body>
 </html>
