@@ -167,9 +167,9 @@
      4. asm61.js → asm-editor.js
         ассемблер и панель редактора (вставляет себя ПЕРЕД #prog)
      5. codes-panel.js → codes-names-fix.js → map-panel.js → map-button.js
-        → asm-panel.js → asm-button.js
+        → asm-panel.js → asm-button.js → asm-mount.js
         панель кодов, имена без стрелки, рамка карты, кнопка ◫,
-        рамка редактора ассемблера, кнопка ✎
+        рамка редактора ассемблера, кнопка ✎, гарантия монтирования
      6. collapse.js → copy-note.js → projtag.js
         сворачивание и кнопки панелей, подсказка при копировании, строка проекта
      7. topbar.js → hit.js
@@ -188,6 +188,13 @@
                        Создаётся по образцу кнопки карты ◫: главный путь —
                        развернуть встроенную панель, запасной — открыть
                        отдельную страницу asm-page.html.
+       asm-mount.js  — v1: НОВЫЙ. Гарантирует, что рамка редактора встанет
+                       на место: повторяет монтирование по клику на вкладку
+                       «Код», по загрузке, при возврате из фона и по таймеру
+                       12 секунд; сам догружает asm-panel.js, если его нет;
+                       если рамка так и не встала — говорит причину. Кнопку ✎
+                       перепривязывает к своему обработчику, поэтому нажатие
+                       всегда открывает редактор: рамкой или страницей.
        topbar.js     — v3: кнопка asmBtn добавлена в список TOPBAR третьей
                        слева: ☰ библиотека · ◫ карта · ✎ редактор. -->
 <script src="core.js?v=14"></script>
@@ -210,6 +217,7 @@
 <script src="map-button.js?v=9"></script>
 <script src="asm-panel.js?v=2"></script>
 <script src="asm-button.js?v=1"></script>
+<script src="asm-mount.js?v=1"></script>
 <script src="collapse.js?v=13"></script>
 <script src="copy-note.js?v=2"></script>
 <script src="projtag.js?v=3" id="projtagJs"></script>
