@@ -1,5 +1,5 @@
 /* =========================================================
-   pmk61ext / asm-tab.js  (v9, 30.11.2026)
+   pmk61ext / asm-tab.js  (v10, 30.11.2026)
 
    ОТДЕЛЬНАЯ ВКЛАДКА «РЕДАКТОР»
 
@@ -8,41 +8,39 @@
    Внутри — iframe со страницей asm-page.html: поле с нумерацией строк
    и клавиатура key61.js.
 
-   ЧТО ИЗМЕНЕНО В v9
+   ЧТО ИЗМЕНЕНО В v10
 
-     ШАПКА КАК У ПАНЕЛИ «АССЕМБЛЕР» — ОДИН РЯД КНОПОК, БЕЗ РАЗБРОСА.
+     РАСКЛАДКА КАК У ПАНЕЛИ «АССЕМБЛЕР»
 
-     До v9 кнопки жили в двух местах: внутри страницы над полем
-     («Вставить», «Правка текста») и под полем («Скопировать программу»,
-     «Очистить»), плюс отдельный ряд в шапке вкладки. Размеры у всех были
-     разные, и на телефоне это выглядело как три разных набора.
+     Пользователь поправил: кнопки действий должны стоять СНИЗУ,
+     под рабочей областью, а не сверху. Вверху остаётся только
+     сворачивание с названием и две иконки — копирование и полный экран.
 
-     Теперь так, как на вкладке «Код» у панели ассемблера:
+       ▾  РЕДАКТОР                          ⧉   ⛶
+       ┌──────────────────────────────────────────┐
+       │ [ — свой текст —            ▾ ]           │   выбор из библиотеки
+       ├──────────────────────────────────────────┤
+       │  поле с номерами строк и клавиатура       │
+       ├──────────────────────────────────────────┤
+       │ → в ассемблер  ← из ассемблера            │
+       │ Вставить  Правка  Очистить                │   один ряд, внизу
+       └──────────────────────────────────────────┘
 
-       ▾  РЕДАКТОР     → в ассемблер  ← из ассемблера
-                       Вставить  Правка  Копировать  Очистить  ⛶
-
-     • слева треугольник сворачивания и название — ровно как у панелей
-       «Ассемблер» и «Коды и нажатия», которые даёт collapse.js;
-     • все действия в одном ряду, одинаковая высота 32 px, один радиус,
-       один шрифт;
-     • внутри страницы кнопки больше не рисуются (скрыты) — над полем
-       и под полем ничего нет, только поле и клавиатура;
-     • ⛶ на весь экран одна, в этом же ряду;
-     • «Копировать» — та же кнопка, что «Скопировать программу» в панели
-       ассемблера, только теперь в шапке вкладки.
-
-   СВЯЗЬ С ПАНЕЛЬЮ «АССЕМБЛЕР» (вкладка «Код»)
-
-     «→ в ассемблер»  текст уходит в поле панели «Ассемблер».
-                      Память калькулятора НЕ меняется: коды кладёт
-                      только «Собрать и загрузить» той панели.
-     «← из ассемблера» текст из панели грузится сюда на правку.
+     • ▾ и название «РЕДАКТОР» — как у панелей «Ассемблер» и «Коды
+       и нажатия». Свернул — остаётся одна строка с названием, ровно
+       как у панели ассемблера с надписью «Ассемблер: текст → память».
+     • ⧉ копирование и ⛶ полный экран — те же две иконки, что в шапке
+       панели ассемблера на вкладке «Код».
+     • Выпадающий список сверху — общее хранилище: он читает ту же
+       библиотеку pmk61/library, что и панель ассемблера и окно ☰.
+       Выбрал программу — её текст встал в редактор.
+     • Все кнопки одного размера: высота 32, радиус 8, шрифт 12.
 
    ЧТО БЫЛО РАНЬШЕ (кратко)
 
-     v8  своё окно вместо системного confirm убрано в самой странице
-         (asm-page.html v14), перехваты оставлены страховкой.
+     v9  шапка в один ряд, кнопки убраны из страницы (оказалось —
+         не туда: пользователь просил вниз).
+     v8  своё окно вместо системного confirm (asm-page.html v14).
      v7  своё окно для кнопок шапки.
      v6  своё подтверждение у «Очистить».
      v5  клавиатура Android под контролем кнопки «Правка».
@@ -59,7 +57,7 @@
 
    ПОДКЛЮЧЕНИЕ (index.html):
 
-     <script src="asm-tab.js?v=9"></script>
+     <script src="asm-tab.js?v=10"></script>
      <script src="asm-button.js?v=3"></script>
      <script src="topbar.js?v=3"></script>
 
@@ -68,7 +66,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = 9;
+  var VERSION = 10;
   var PAGE = 'asm-page.html';
   var PAGE_V = 15;
   var TAB = 'editor';
@@ -76,10 +74,12 @@
   var FRAME_ID = 'asmTabFrame';
   var TAB_KEY = 'pmk61/tab';
   var FOLD_KEY = 'pmk61ext/asm-tab/fold';
+  var LIB_KEY = 'pmk61/library';
 
   var full = false;
   var folded = false;
   var editing = false;
+  var libPicker = null;
 
   function say(msg) {
     if (global.MKUI && typeof global.MKUI.hint === 'function') {
@@ -173,31 +173,46 @@
 
       '.mk-ed{display:flex;flex-direction:column}',
 
-      /* одна шапка: треугольник + название + ряд кнопок */
-      '.mk-ed-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:0 0 8px}',
+      /* ШАПКА: только сворачивание, название и две иконки.
+         Ровно как шапка панели «Ассемблер: текст → память». */
+      '.mk-ed-head{display:flex;align-items:center;gap:6px;padding:0 0 8px}',
       '.mk-ed-fold{flex:0 0 auto;width:32px;height:32px;padding:0;border:1px solid var(--line);',
         'border-radius:8px;background:var(--panel);color:var(--muted);cursor:pointer;',
         'font:700 12px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;',
         '-webkit-tap-highlight-color:transparent}',
       '.mk-ed-fold:active{background:var(--sel);color:var(--sel-ink)}',
-      '.mk-ed-title{flex:0 0 auto;color:var(--muted);',
+      '.mk-ed-title{flex:1 1 auto;color:var(--muted);',
         'font:700 12px/1.2 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;',
         'letter-spacing:.5px;text-transform:uppercase}',
 
-      '.mk-ed-tools{flex:1 1 auto;display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}',
-      '.mk-ed-tools button{flex:0 0 auto;height:32px;padding:0 10px;border:1px solid var(--line);',
-        'border-radius:8px;background:var(--panel);color:var(--text);',
-        'font:600 12px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;',
-        'cursor:pointer;-webkit-tap-highlight-color:transparent;white-space:nowrap}',
-      '.mk-ed-tools button:active{background:var(--sel);border-color:var(--accent);color:var(--sel-ink)}',
-      '.mk-ed-tools button.mk-on{border-color:var(--accent);color:var(--accent);background:var(--sel)}',
+      '.mk-ed-ico{flex:0 0 auto;width:32px;height:32px;padding:0;border:1px solid var(--line);',
+        'border-radius:8px;background:var(--panel);color:var(--ink);cursor:pointer;',
+        'font:600 14px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;',
+        'display:flex;align-items:center;justify-content:center;',
+        '-webkit-tap-highlight-color:transparent}',
+      '.mk-ed-ico:active{background:var(--sel);border-color:var(--accent);color:var(--sel-ink)}',
 
-      '.mk-ed-body{height:68vh;min-height:240px;border:1px solid var(--line);border-radius:10px;',
+      /* ВЫБОР ИЗ БИБЛИОТЕКИ — как select панели ассемблера */
+      '.mk-ed-sel{width:100%;box-sizing:border-box;margin:0 0 8px;padding:8px;',
+        'border-radius:8px;border:1px solid var(--line);background:var(--panel);',
+        'color:inherit;font:13px/1.2 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}',
+
+      /* ТЕЛО */
+      '.mk-ed-body{height:62vh;min-height:220px;border:1px solid var(--line);border-radius:10px;',
         'overflow:hidden;background:var(--panel)}',
       '.mk-ed-body iframe{display:block;width:100%;height:100%;border:0;background:transparent}',
 
-      /* свёрнуто — остаётся одна шапка, как у панелей collapse.js */
-      '.mk-ed.folded .mk-ed-body{display:none}',
+      /* НИЖНИЙ РЯД КНОПОК — все одного размера */
+      '.mk-ed-foot{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}',
+      '.mk-ed-foot button{flex:0 0 auto;height:32px;padding:0 12px;border:1px solid var(--line);',
+        'border-radius:8px;background:var(--panel);color:var(--text);',
+        'font:600 12px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;',
+        'cursor:pointer;-webkit-tap-highlight-color:transparent;white-space:nowrap}',
+      '.mk-ed-foot button:active{background:var(--sel);border-color:var(--accent);color:var(--sel-ink)}',
+      '.mk-ed-foot button.mk-on{border-color:var(--accent);color:var(--accent);background:var(--sel)}',
+
+      /* СВЁРНУТО — остаётся одна шапка с названием */
+      '.mk-ed.folded .mk-ed-sel,.mk-ed.folded .mk-ed-body,.mk-ed.folded .mk-ed-foot{display:none}',
 
       '#' + PANE_ID + '.mk-ed-full{position:fixed!important;inset:0;z-index:9000;',
         'display:flex!important;flex-direction:column;background:var(--bg);',
@@ -225,7 +240,7 @@
       '.mk-ask-b button:active{transform:translateY(1px)}',
       '.mk-ask-b button.mk-ask-ok{border-color:var(--accent);color:var(--accent)}',
 
-      '@media (max-height:640px){.mk-ed-body{height:58vh}}'
+      '@media (max-height:640px){.mk-ed-body{height:52vh}}'
     ].join('');
     document.head.appendChild(st);
   }
@@ -423,31 +438,124 @@
     });
   }
 
+  /* ---------- библиотека: общее хранилище ----------
+     Тот же ключ, что у панели ассемблера и у окна ☰ (shelf.js):
+     pmk61/library, массив записей {id, name, asm, prog, …}.
+     Выбрал программу — её текст встал в редактор на правку. */
+
+  function loadLib() {
+    try {
+      var raw = localStorage.getItem(LIB_KEY);
+      var arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch (e) { return []; }
+  }
+
+  function fillLibrary() {
+    if (!libPicker) return;
+
+    var arr = loadLib();
+    var keep = libPicker.value;
+
+    libPicker.innerHTML = '';
+
+    var own = document.createElement('option');
+    own.value = '';
+    own.textContent = '— свой текст —';
+    libPicker.appendChild(own);
+
+    var count = 0;
+    for (var i = 0; i < arr.length; i++) {
+      var e = arr[i] || {};
+      if (typeof e.asm !== 'string' || !e.asm.trim()) continue;
+      var op = document.createElement('option');
+      op.value = String(e.id || ('idx-' + i));
+      op.textContent = (e.name || 'без имени') + ' · ' + lines(e.asm) + ' стр.';
+      libPicker.appendChild(op);
+      count++;
+    }
+
+    if (!count) {
+      var none = document.createElement('option');
+      none.value = '';
+      none.disabled = true;
+      none.textContent = '— в библиотеке пока пусто —';
+      libPicker.appendChild(none);
+      libPicker.value = '';
+    } else if (keep) {
+      libPicker.value = keep;
+      if (libPicker.value !== keep) libPicker.value = '';
+    }
+  }
+
+  function loadFromLibrary(id) {
+    if (!id) return false;
+    var arr = loadLib();
+    var rec = null;
+    for (var i = 0; i < arr.length; i++) {
+      if (String(arr[i] && arr[i].id) === String(id)) { rec = arr[i]; break; }
+    }
+    if (!rec || typeof rec.asm !== 'string') {
+      say('Запись не нашлась в библиотеке — обнови список.');
+      fillLibrary();
+      return false;
+    }
+
+    var text = rec.asm;
+    var cur = getText();
+
+    function put() {
+      if (!setText(text)) { say('Редактор не загрузился — обнови страницу.'); return; }
+      applyEdit(false);
+      say('Из библиотеки загружено «' + (rec.name || 'без имени') + '»: ' +
+          lines(text) + ' строк. Дальше «→ в ассемблер».');
+    }
+
+    if (cur.replace(/\s+/g, '') && cur !== text) {
+      ask({
+        title: 'Заменить текст в редакторе?',
+        text: 'Сейчас в редакторе: ' + lines(cur) + ' строк.\n' +
+              'В программе «' + (rec.name || 'без имени') + '»: ' + lines(text) + ' строк.',
+        buttons: [
+          { text: 'Отмена', value: false },
+          { text: 'Загрузить', value: true, primary: true }
+        ]
+      }).then(function (ok) {
+        if (!ok) { say('Загрузка отменена — текст редактора оставлен как был.'); return; }
+        put();
+      });
+      return true;
+    }
+
+    put();
+    return true;
+  }
+
   /* ---------- уборка страницы редактора во вкладке ----------
-     Внутри рамки кнопки страницы не нужны: все действия переехали
-     в шапку вкладки. Скрываем и верхний ряд, и нижний. */
+     Внутри рамки кнопки страницы не нужны: действия живут
+     в нижнем ряду вкладки. Оставляем поле, клавиатуру и «Как набирать». */
   function tidy() {
     var d = doc();
     if (!d || !d.body || !d.head) return false;
-    if (d.documentElement.getAttribute('data-mk-tidy') === '2') return true;
-    d.documentElement.setAttribute('data-mk-tidy', '2');
+    if (d.documentElement.getAttribute('data-mk-tidy') === '3') return true;
+    d.documentElement.setAttribute('data-mk-tidy', '3');
 
     var st = d.createElement('style');
     st.textContent = [
-      /* верхний ряд страницы: Вставить, Правка, ⛶ */
       '#btnPaste,#btnEdit,#btnFs,#btnToCalc{display:none!important}',
-      /* нижний ряд: Собрать, Оформить, Сохранить, JSON, Скопировать, Очистить */
       '.acts{display:none!important}',
       '#btnBuild,#btnFormat,#btnLib,#btnJson,#out,.lib{display:none!important}',
 
-      /* внутри рамки поле не должно подпирать края — воздуха по краям */
       '.mk-help{margin:10px 0 0;border-top:1px solid var(--line);padding-top:6px}',
       '.mk-help>summary{cursor:pointer;color:var(--muted);font-size:12.5px;padding:4px 0;',
         '-webkit-user-select:none;user-select:none;list-style:none;display:block}',
       '.mk-help>summary::-webkit-details-marker{display:none}',
       '.mk-help>summary::before{content:"? "}',
       '.mk-help[open]>summary{color:var(--ink)}',
-      '.mk-help .hint{margin:6px 0 0}'
+      '.mk-help .hint{margin:6px 0 0}',
+
+      /* поле не должно подпирать края рамки */
+      'body{padding:8px!important}'
     ].join('');
     d.head.appendChild(st);
 
@@ -580,9 +688,25 @@
     return true;
   }
 
-  /* ---------- шапка и тело вкладки ---------- */
+  /* ---------- шапка, список и нижний ряд ---------- */
 
-  function mkTool(text, title, fn, attr) {
+  function mkIco(text, title, fn, attr) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'mk-ed-ico';
+    b.textContent = text;
+    b.title = title;
+    b.setAttribute('aria-label', title);
+    if (attr) b.setAttribute(attr, '1');
+    b.addEventListener('click', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      fn();
+    });
+    return b;
+  }
+
+  function mkAct(text, title, fn, attr) {
     var b = document.createElement('button');
     b.type = 'button';
     b.textContent = text;
@@ -617,7 +741,10 @@
     folded = !folded;
     try { localStorage.setItem(FOLD_KEY, folded ? '1' : '0'); } catch (e) {}
     applyFold();
-    if (!folded) { tidy(); }
+    if (!folded) {
+      tidy();
+      fillLibrary();
+    }
     return folded;
   }
 
@@ -634,7 +761,7 @@
     var box = document.createElement('div');
     box.className = 'mk-ed';
 
-    /* ---- шапка: сворачивание + название + все кнопки ---- */
+    /* ---- шапка: сворачивание + название + копирование + полный экран ---- */
     var head = document.createElement('div');
     head.className = 'mk-ed-head';
 
@@ -656,27 +783,25 @@
     title.textContent = 'Редактор';
     head.appendChild(title);
 
-    var tools = document.createElement('div');
-    tools.className = 'mk-ed-tools';
-
-    tools.appendChild(mkTool('→ в ассемблер',
-      'Передать текст в панель «Ассемблер» на вкладке «Код» (память не меняется)', toAsm));
-    tools.appendChild(mkTool('← из ассемблера',
-      'Взять текст из панели «Ассемблер» и загрузить сюда на правку', fromAsm));
-    tools.appendChild(mkTool('Вставить',
-      'Вставить текст из буфера обмена', pasteClip));
-    tools.appendChild(mkTool('Правка',
-      'Включить ручную правку: клавиатура Android появится по тапу в поле',
-      function () { applyEdit(!editing); }, 'data-mk-edit'));
-    tools.appendChild(mkTool('Копировать',
+    head.appendChild(mkIco('\u29C9',
       'Скопировать текст редактора в буфер обмена', copyText));
-    tools.appendChild(mkTool('Очистить',
-      'Очистить поле редактора (память калькулятора не меняется)', clearText));
-    tools.appendChild(mkTool('\u26F6',
-      'Развернуть редактор на весь экран или вернуть во вкладку', toggleFull, 'data-mk-fs'));
+    head.appendChild(mkIco('\u26F6',
+      'Развернуть редактор на весь экран или вернуть во вкладку',
+      toggleFull, 'data-mk-fs'));
 
-    head.appendChild(tools);
     box.appendChild(head);
+
+    /* ---- выбор из библиотеки ---- */
+    libPicker = document.createElement('select');
+    libPicker.className = 'mk-ed-sel';
+    libPicker.title = 'Программа из общего хранилища — загрузить текст в редактор';
+    libPicker.addEventListener('change', function () {
+      var id = libPicker.value;
+      if (!id) return;
+      loadFromLibrary(id);
+    });
+    libPicker.addEventListener('focus', fillLibrary);
+    box.appendChild(libPicker);
 
     /* ---- тело: страница редактора ---- */
     var body = document.createElement('div');
@@ -690,12 +815,31 @@
     body.appendChild(fr);
 
     box.appendChild(body);
+
+    /* ---- НИЗ: все действия, один размер ---- */
+    var foot = document.createElement('div');
+    foot.className = 'mk-ed-foot';
+
+    foot.appendChild(mkAct('→ в ассемблер',
+      'Передать текст в панель «Ассемблер» на вкладке «Код» (память не меняется)', toAsm));
+    foot.appendChild(mkAct('← из ассемблера',
+      'Взять текст из панели «Ассемблер» и загрузить сюда на правку', fromAsm));
+    foot.appendChild(mkAct('Вставить',
+      'Вставить текст из буфера обмена', pasteClip));
+    foot.appendChild(mkAct('Правка',
+      'Включить ручную правку: клавиатура Android появится по тапу в поле',
+      function () { applyEdit(!editing); }, 'data-mk-edit'));
+    foot.appendChild(mkAct('Очистить',
+      'Очистить поле редактора (память калькулятора не меняется)', clearText));
+
+    box.appendChild(foot);
     pane.appendChild(box);
 
     code.parentNode.insertBefore(pane, code.nextSibling);
 
     try { folded = localStorage.getItem(FOLD_KEY) === '1'; } catch (e) { folded = false; }
     applyFold();
+    fillLibrary();
     return true;
   }
 
@@ -764,6 +908,7 @@
 
     tidy();
     applyEdit(false);
+    fillLibrary();
     setTimeout(tidy, 200);
 
     say('Редактор: «→ в ассемблер» кладёт текст в панель «Ассемблер» ' +
@@ -826,6 +971,8 @@
     setFull: setFull,
     isFull: function () { return full; },
     ask: ask,
+    fillLibrary: fillLibrary,
+    loadFromLibrary: loadFromLibrary,
     frame: frame
   };
 
