@@ -95,9 +95,6 @@
   }
   .posinfo b{color:var(--accent);font-weight:600}
 
-  /* ---- стрелки ---- */
-  .arrows{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:8px}
-  .arrows button{padding:10px 2px;font-size:15px}
   .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
   .acts button.wide{grid-column:1 / -1}
 
@@ -106,9 +103,15 @@
     margin-top:10px;background:var(--panel);border:1px solid var(--line);
     border-radius:12px;padding:8px;
   }
-  .k61-tabs{display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap}
-  .k61-tab{padding:6px 10px;font-size:13px;border-radius:8px}
+  /* панель слоёв: вкладки слева, шесть стрелок справа в этом же ряду */
+  .k61-tabs{display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap;align-items:center}
+  .k61-tab{padding:5px 9px;font-size:12.5px;border-radius:8px}
   .k61-tab.on{border-color:var(--accent);color:var(--accent);font-weight:600}
+  .k61-nav{display:flex;gap:4px;margin-left:auto}
+  .k61-move{
+    padding:5px 0;min-width:27px;font-size:12.5px;line-height:1.15;
+    border-radius:7px;text-align:center;
+  }
   .k61-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
   .k61-grid.k61-byte{grid-template-columns:repeat(8,1fr)}
   .k61-grid.k61-reg,.k61-grid.k61-labels{grid-template-columns:repeat(5,1fr)}
@@ -172,15 +175,6 @@
 </div>
 <div class="posinfo" id="posinfo"></div>
 
-<div class="arrows" id="arrows">
-  <button type="button" data-move="left" title="влево">◀</button>
-  <button type="button" data-move="right" title="вправо">▶</button>
-  <button type="button" data-move="up" title="строка выше">▲</button>
-  <button type="button" data-move="down" title="строка ниже">▼</button>
-  <button type="button" data-move="home" title="в начало строки">⇤</button>
-  <button type="button" data-move="end" title="в конец строки">⇥</button>
-</div>
-
 <div id="kb"></div>
 
 <div class="acts">
@@ -201,11 +195,12 @@
 
 <p class="hint">
   Тап по тексту ставит курсор в это место — синяя черта показывает, куда встанет
-  следующая команда, и подсвечивается вся строка. Ниже поля видно «стр. N · поз. K».
-  Все шесть стрелок двигают этот курсор. Поле только для чтения, поэтому системная
-  клавиатура Android не выезжает. «⌫» удаляет знак, «пробел» и «⏎» — в нижней
-  строке основного слоя. «F» и «K» открывают свои слои. Нужен ручной ввод —
-  включи «Правка текста».
+  следующая команда, и подсвечивается вся строка. Под полем видно «стр. N · поз. K».
+  Шесть стрелок стоят в верхнем ряду клавиатуры, рядом с вкладками слоёв.
+  Поле только для чтения, поэтому системная клавиатура Android не выезжает.
+  «⌫» удаляет знак, «пробел» и «⏎» — в нижней строке основного слоя.
+  «F» и «K» открывают свои слои. Нужен ручной ввод — включи «Правка текста»:
+  клавиатура появится только когда сам тапнешь по тексту.
 </p>
 
 <script src="profiles.js?v=14"></script>
@@ -220,7 +215,7 @@
   var KEY_EDIT = 'pmk61ext/asm-page/edit';
   var MODEL    = 'mk-61-ext';
   var PAGES    = 4;
-  var VERSION  = 6;
+  var VERSION  = 7;
   var LINE_H   = 20;
   var PAD_X    = 10;
   var PAD_Y    = 10;
@@ -453,7 +448,7 @@
   function newline(){ insertPlain('\n'); }
   function space(){ insertPlain(' '); }
 
-  /* удалить знак справа (на случай, если понадобится) */
+  /* удалить знак справа */
   function del(){
     clampPos();
     var v = ta.value;
@@ -536,7 +531,9 @@
 
     pos.start = p;
     pos.end = p;
-    if (ta.readOnly === false){
+    /* нативную каретку двигаем только если поле уже в фокусе:
+       setSelectionRange на неактивном поле фокуса не даёт, но лишний раз не трогаем */
+    if (!ta.readOnly && document.activeElement === ta){
       try{ ta.setSelectionRange(p, p); }catch(e){}
     }
     scrollToCaret(p);
@@ -775,16 +772,24 @@
 
   /* ---------- режим правки ---------- */
 
+  /* ВАЖНО: включение режима правки НЕ фокусирует поле и не поднимает
+     системную клавиатуру. Клавиатура появится только тогда, когда человек
+     сам тапнет по тексту — это его осознанное действие. */
   function setEdit(on){
     ta.readOnly = !on;
     btnEdit.classList.toggle('on', !!on);
     store(KEY_EDIT, on ? '1' : '0');
-    if (!on && document.activeElement === ta) ta.blur();
+    if (on){
+      try{ ta.setSelectionRange(pos.start, pos.end); }catch(e){}
+    } else if (document.activeElement === ta){
+      ta.blur();
+    }
     renderCaret();
   }
 
   btnEdit.addEventListener('click', function(){
     setEdit(ta.readOnly);
+    if (!ta.readOnly) flash('Правка включена: тапни по тексту — откроется клавиатура');
   });
 
   /* ---------- нажатия ---------- */
@@ -803,7 +808,9 @@
     }, { passive: false });
   }
 
-  press(document.getElementById('arrows'), 'button[data-move]', function(b){
+  /* стрелки живут внутри панели клавиатуры (key61.js), поэтому ловим их
+     по всему документу — тогда порядок отрисовки не важен */
+  press(document, 'button[data-move]', function(b){
     move(b.getAttribute('data-move'));
   });
 
@@ -912,6 +919,7 @@
     del: del,
     newline: newline,
     space: space,
+    move: move,
     caret: function(){ return pos.start; },
     setCaret: function(p){ pos.start = pos.end = Math.max(0, Math.min(p, ta.value.length)); scrollToCaret(pos.start); renderCaret(); },
     caretInfo: function(){ return { line: lineIndexAt(ta.value, pos.start), pos: pos.start }; },
@@ -921,6 +929,6 @@
   };
 })();
 </script>
-<script src="key61.js?v=2"></script>
+<script src="key61.js?v=3"></script>
 </body>
 </html>
