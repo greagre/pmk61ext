@@ -1,0 +1,37 @@
+name: Сборка одного файла HTML
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-single:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Забрать репозиторий
+        uses: actions/checkout@v4
+
+      - name: Собрать mk61ext.html
+        run: python3 build-single.py
+
+      - name: Проверить, что файл собрался
+        run: |
+          test -s mk61ext.html
+          ls -lh mk61ext.html
+
+      - name: Положить файл в репозиторий
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add mk61ext.html
+          git commit -m "Сборка одного файла mk61ext.html" || echo "изменений нет"
+          git push
+
+      - name: Отдать файл артефактом
+        uses: actions/upload-artifact@v4
+        with:
+          name: mk61ext-html
+          path: mk61ext.html
+          if-no-files-found: error
