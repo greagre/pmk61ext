@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="topbar.css?v=2">
 <link rel="stylesheet" href="fields-white.css?v=1">
 <link rel="stylesheet" href="asm-tab-fix.css?v=1">
+<link rel="stylesheet" href="asm-panel-look.css?v=1">
 </head>
 <body data-theme="classic" data-mode="study" data-tab="num">
 <div class="app">
@@ -181,12 +182,22 @@
         рамки редактора
 
      СТИЛИ: layout.css → topbar.css → fields-white.css → asm-tab-fix.css
+             → asm-panel-look.css
 
      ПРАВИЛО: версии всех скриптов поднимаются ВМЕСТЕ. Поднял один файл
      и забыл другой — браузер отдаст старый скрипт из кэша, и разъедется всё.
 
      ВЕРСИИ ЭТОЙ ПРАВКИ (30.11.2026):
 
+       asm-panel-look.css — v1: ПАНЕЛЬ «АССЕМБЛЕР» В ОДИН ВИД С РЕДАКТОРОМ.
+                       Ряд кнопок был на flex-wrap, и каждая кнопка получала
+                       ширину по длине надписи — отсюда три неровных ряда
+                       и разный размер. Теперь .asm-row — сетка 2 колонки,
+                       все кнопки 34 px, главная «Собрать и загрузить»
+                       занимает обе колонки. Список примеров — одна строка
+                       42 px с рамкой и своей стрелкой (глобальное правило
+                       layout.css select{flex:1} больше его не растягивает).
+       index.html    — подключён asm-panel-look.css?v=1 после asm-tab-fix.css.
        asm-tab-layout.js — v2: СВЁРНУТАЯ ВКЛАДКА — ТОЛЬКО ШАПКА.
                        В v1 была моя ошибка: файл ставил на список и на
                        нижний ряд инлайновые display:block/display:grid
