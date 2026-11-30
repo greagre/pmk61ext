@@ -1,15 +1,14 @@
 /* =========================================================
-   pmk61ext / asm-button.js  (v2, 30.11.2026)
+   pmk61ext / asm-button.js  (v3, 30.11.2026)
 
-   КНОПКА «РЕДАКТОР АССЕМБЛЕРА» В КАЛЬКУЛЯТОРЕ
+   КНОПКА «РЕДАКТОР» В ВЕРХНЕЙ ПАНЕЛИ КАЛЬКУЛЯТОРА
 
    Сделана по образцу кнопки карты (map-button.js): только создать
    кнопку, повесить обработчик и попросить topbar расставить порядок.
-   Никакой собственной логики панели здесь нет.
 
    ГДЕ СТОИТ КНОПКА
 
-   Слева, третьей по порядку:
+   Слева, по порядку:
      ☰  библиотека программ
      ◫  карта программы
      ✎  редактор ассемблера
@@ -17,56 +16,53 @@
 
    ЧТО ДЕЛАЕТ НАЖАТИЕ
 
-   1. Если есть встроенная панель (asm-panel.js) — раскрывает её:
-      MKAsmPanel.open(). Панель сама переключит вкладку «Код»,
-      свернёт раскрытую карту и встанет выше неё.
-   2. Если панели нет или она не смогла встать в разметку — открывает
-      отдельную страницу asm-page.html. Это запасной путь, как у карты.
+   Переключает на ОТДЕЛЬНУЮ ВКЛАДКУ «Редактор» — пятую в ряду
+   «Числа · Регистры · Код · Журнал». Если калькулятор в режиме
+   «Работа», где вкладок нет, режим переключается на «Учёба».
+
+   Это НЕ панель внутри вкладки «Код». Вкладку строит asm-tab.js.
+
+   Запасной путь: если asm-tab.js не загрузился, открывается отдельная
+   страница asm-page.html. Текст живёт в localStorage, поэтому ничего
+   не пропадает.
 
    ЧЕГО КНОПКА НЕ ДЕЛАЕТ
 
    Ничего не грузит в память калькулятора и не меняет программу.
    Открыть редактор — только открыть.
 
-   ПОДКЛЮЧЕНИЕ (как у карты: панель → кнопка → topbar):
+   ПОДКЛЮЧЕНИЕ:
 
-     <script src="asm-panel.js?v=3"></script>
-     <script src="asm-button.js?v=2"></script>
+     <script src="asm-tab.js?v=1"></script>
+     <script src="asm-button.js?v=3"></script>
      <script src="topbar.js?v=3"></script>
    ========================================================= */
 (function (global) {
   'use strict';
 
-  var VERSION = 2;
+  var VERSION = 3;
   var PAGE = 'asm-page.html';
   var BTN_ID = 'asmBtn';
   var ICON = '\u270E';                 /* ✎ — карандаш */
-  var TITLE = 'Редактор ассемблера: набор, оформление, разбор';
+  var TITLE = 'Редактор ассемблера: отдельная вкладка';
   var TOPBAR_SRC = 'topbar.js?v=3';
-  var PANEL_SRC = 'asm-panel.js?v=3';
+  var TAB_SRC = 'asm-tab.js?v=1';
 
   /* ── Сообщения ───────────────────────────────────────────────
-     hint — строка подсказки внизу калькулятора; toast — если есть.
-     У MKUI toast может отсутствовать, поэтому порядок именно такой. */
+     hint — строка подсказки внизу калькулятора. */
   function say(msg) {
     if (global.MKUI && typeof global.MKUI.hint === 'function') {
-      try { global.MKUI.hint(msg); return; } catch (e) { /* ниже */ }
-    }
-    if (global.MKUI && typeof global.MKUI.toast === 'function') {
-      try { global.MKUI.toast(msg, 'info', 6000); return; } catch (e2) { /* молча */ }
+      try { global.MKUI.hint(msg); return; } catch (e) { /* молча */ }
     }
   }
 
-  /* ── Встроенная панель ───────────────────────────────────────
-     Главный путь: панель сама переключит вкладку и раскроется. */
-  function openPanel() {
-    if (!global.MKAsmPanel || typeof global.MKAsmPanel.open !== 'function') return false;
-    try { return !!global.MKAsmPanel.open(); } catch (e) { return false; }
+  /* ── Вкладка «Редактор» (главный путь) ─────────────────────── */
+  function openTab() {
+    if (!global.MKAsmTab || typeof global.MKAsmTab.show !== 'function') return false;
+    try { return !!global.MKAsmTab.show(); } catch (e) { return false; }
   }
 
-  /* ── Отдельная страница (запасной путь) ──────────────────────
-     Уводит со страницы калькулятора, но текст остаётся в localStorage,
-     поэтому ничего не пропадает. */
+  /* ── Отдельная страница (запасной путь) ────────────────────── */
   function openPage() {
     try { global.location.assign(PAGE); return; } catch (e) {}
     try { global.location.href = PAGE; return; } catch (e2) {}
@@ -74,7 +70,7 @@
   }
 
   function openAsm() {
-    if (openPanel()) return;
+    if (openTab()) return;
     openPage();
   }
 
@@ -99,23 +95,22 @@
     (document.head || document.documentElement).appendChild(s);
   }
 
-  /* ── Подгрузка панели редактора ──────────────────────────────
-     Тег в index.html стоит, но если файл не успел или его убрали —
-     кнопка не должна остаться без панели. */
-  function loadPanel() {
-    if (global.MKAsmPanel) return;
+  /* ── Подгрузка вкладки ───────────────────────────────────────
+     Тег в index.html стоит, но если файл не успел — кнопка не должна
+     остаться без вкладки. */
+  function loadTab() {
+    if (global.MKAsmTab) return;
     if (typeof document === 'undefined') return;
-    if (document.getElementById('asmPanelJs')) return;
+    if (document.getElementById('asmTabJs')) return;
 
     var s = document.createElement('script');
-    s.id = 'asmPanelJs';
-    s.src = PANEL_SRC;
+    s.id = 'asmTabJs';
+    s.src = TAB_SRC;
     (document.head || document.documentElement).appendChild(s);
   }
 
   /* ── Сама кнопка ─────────────────────────────────────────────
-     Класс topbtn и data-side="left" — те же, что у кнопки карты:
-     размеры и форму берёт topbar.css. */
+     Класс topbtn и data-side="left" — те же, что у кнопки карты. */
   function makeButton(host) {
     var b = document.createElement('button');
     b.type = 'button';
@@ -126,7 +121,6 @@
     b.title = TITLE;
     b.textContent = ICON;
 
-    /* Один обработчик, без дублей. */
     b.addEventListener('click', function (e) {
       e.preventDefault();
       e.stopPropagation();
@@ -151,11 +145,10 @@
     var host = document.querySelector('.top');
     if (!host) return false;
 
-    loadPanel();
+    loadTab();
 
     if (!document.getElementById(BTN_ID)) makeButton(host);
 
-    /* Кнопка в разметке — теперь пусть topbar расставит порядок. */
     askTopbar();
     return true;
   }
@@ -173,7 +166,7 @@
     version: VERSION,
     page: PAGE,
     open: openAsm,
-    openPanel: openPanel,
+    openTab: openTab,
     openPage: openPage,
     mount: mount,
     topbar: askTopbar
