@@ -105,7 +105,7 @@
     <a href="tests-asm.html?v=2">Проверка ассемблера</a> ·
     <a href="tests-editor.html?v=4">Проверка редактора</a> ·
     <a href="tests-run.html?v=1">Проверка прогонов</a> ·
-    <a href="tests-asm-page.html?v=2">Проверка страницы-редактора</a>
+    <a href="tests-asm-page.html?v=3">Проверка страницы-редактора</a>
   </div>
 </div>
 
@@ -177,7 +177,10 @@
      ПРАВИЛО: версии всех скриптов поднимаются ВМЕСТЕ. Поднял один файл
      и забыл другой — браузер отдаст старый скрипт из кэша, и разъедется всё.
 
-     ВЕРСИИ ЭТОЙ ПРАВКИ (30.11.2026): -->
+     ВЕРСИИ ЭТОЙ ПРАВКИ (30.11.2026):
+       asm-panel.js — v2: два раздела в списке (черновики и рабочие),
+       запись через MKSHELF.saveAsm, передача текста в панель «Ассемблер»
+       вместо записи в память; обмен .txt убран. -->
 <script src="core.js?v=14"></script>
 <script src="profiles.js?v=14"></script>
 <script src="ext61.js?v=12"></script>
@@ -196,7 +199,7 @@
 <script src="codes-names-fix.js?v=3"></script>
 <script src="map-panel.js?v=2"></script>
 <script src="map-button.js?v=9"></script>
-<script src="asm-panel.js?v=1"></script>
+<script src="asm-panel.js?v=2"></script>
 <script src="collapse.js?v=13"></script>
 <script src="copy-note.js?v=2"></script>
 <script src="projtag.js?v=3" id="projtagJs"></script>
