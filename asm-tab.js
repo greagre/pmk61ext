@@ -1,5 +1,5 @@
 /* =========================================================
-   pmk61ext / asm-tab.js  (v4, 30.11.2026)
+   pmk61ext / asm-tab.js  (v5, 30.11.2026)
 
    ОТДЕЛЬНАЯ ВКЛАДКА «РЕДАКТОР»
 
@@ -20,10 +20,32 @@
      «← из ассемблера» текст из поля панели «Ассемблер» грузится сюда
                       на правку.
 
-   ЧТО СДЕЛАНО В v4
+   ЧТО СДЕЛАНО В v5
 
-     Во вкладке убраны лишние кнопки самой страницы редактора — те, что
-     дублировали работу шапки вкладки или панели «Ассемблер»:
+     КЛАВИАТУРА ANDROID СНОВА ПОД КОНТРОЛЕМ КНОПКИ «ПРАВКА ТЕКСТА».
+
+     Страница редактора запоминает режим правки в localStorage
+     (pmk61ext/asm-page/edit). Если правка была включена в прошлый раз,
+     поле открывалось сразу редактируемым: тап по тексту поднимал
+     системную клавиатуру, страница подстраивалась под неё и «прыгала».
+     Кроме того, кнопка «Вставить» при неудачном чтении буфера сама
+     включала режим правки и фокусировала поле — тот же эффект.
+
+     Теперь:
+       • вкладка всегда открывается в режиме набора кнопками —
+         поле readonly, inputmode="none", клавиатура Android не выезжает
+         ни от тапа по тексту, ни от нажатий на кнопки клавиатуры МК-61;
+       • «Правка текста» — обычный переключатель: включил — работает
+         системная клавиатура, нажал ещё раз — снова заблокирована;
+       • кнопка «Вставить» перехвачена: буфер читается без фокуса поля,
+         и при неудаче режим правки САМА НЕ ВКЛЮЧАЕТСЯ — только подсказка
+         внизу («включи «Правка текста» и вставь вручную»);
+       • при уходе на другую вкладку режим правки сбрасывается, поле
+         теряет фокус — клавиатура не остаётся висеть на экране.
+
+   ЧТО БЫЛО В v4
+
+     Во вкладке убраны лишние кнопки самой страницы редактора:
 
        убраны   «В калькулятор», «Собрать», «Оформить»,
                 «Сохранить в библиотеку», «Выгрузить JSON»,
@@ -32,19 +54,10 @@
        остались «Вставить», «Правка текста», «Скопировать программу»,
                 «Очистить»
 
-     Причина: «В калькулятор» и «Собрать» — это работа панели «Ассемблер»
-     на вкладке «Код», дублировать её здесь незачем. Две кнопки полного
-     экрана (в шапке вкладки и внутри страницы) делали одно и то же —
-     осталась одна, в шапке вкладки.
-
-     Уборка идёт в документе iframe через contentDocument, сама
-     asm-page.html не меняется (страница того же источника).
-
    ЧТО БЫЛО В v3
 
      • справочный абзац (.hint) убран под раскрывашку «Как набирать»,
-       закрытую по умолчанию; пустая библиотека редактора не показывается
-       вовсе — вместе с ней ушла строка «Пока пусто. Собери программу…».
+       закрытую по умолчанию; пустая библиотека редактора не показывается.
 
    ЧТО БЫЛО В v2
 
@@ -59,12 +72,11 @@
    и setTab('editor') свёл бы выбор к «Числа». Поэтому клик по кнопке
    «Редактор» перехватывается в capture-фазе на #tabs и до ui.js
    не доходит: вкладка включается здесь, а body[data-tab] выставляется
-   так же, как это делает ui.js. Остальные вкладки работают как раньше —
-   их клики уходят в ui.js без изменений.
+   так же, как это делает ui.js.
 
    ПОДКЛЮЧЕНИЕ (index.html):
 
-     <script src="asm-tab.js?v=4"></script>
+     <script src="asm-tab.js?v=5"></script>
      <script src="asm-button.js?v=3"></script>
      <script src="topbar.js?v=3"></script>
 
@@ -73,7 +85,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = 4;
+  var VERSION = 5;
   var PAGE = 'asm-page.html';
   var PAGE_V = 13;
   var TAB = 'editor';
@@ -100,7 +112,6 @@
     var st = document.createElement('style');
     st.id = 'mkAsmTabCss';
     st.textContent = [
-      /* панель показывается тем же способом, что и остальные: по data-tab */
       'body[data-tab="' + TAB + '"] #' + PANE_ID + '{display:block}',
 
       '.mk-ed{display:flex;flex-direction:column}',
@@ -120,8 +131,6 @@
         'overflow:hidden;background:var(--panel)}',
       '.mk-ed-body iframe{display:block;width:100%;height:100%;border:0;background:transparent}',
 
-      /* ---- полный экран ----
-         Вкладка вынимается из потока и накрывает весь экран. */
       '#' + PANE_ID + '.mk-ed-full{position:fixed!important;inset:0;z-index:9000;',
         'display:flex!important;flex-direction:column;background:var(--bg);',
         'padding:6px 6px calc(6px + env(safe-area-inset-bottom));',
@@ -139,6 +148,12 @@
 
   function frame() { return document.getElementById(FRAME_ID); }
 
+  function doc() {
+    var fr = frame();
+    if (!fr) return null;
+    try { return fr.contentDocument || null; } catch (e) { return null; }
+  }
+
   function api() {
     var fr = frame();
     if (!fr || !fr.contentWindow) return null;
@@ -146,35 +161,89 @@
   }
 
   function innerArea() {
-    var fr = frame();
-    var d = null;
-    try { d = fr && fr.contentDocument; } catch (e) { return null; }
+    var d = doc();
     if (!d) return null;
-    return d.getElementById('asmSrc') || d.getElementById('src') || d.querySelector('textarea');
+    return d.getElementById('src') || d.querySelector('textarea');
   }
 
-  /* ---------- уборка страницы редактора во вкладке ----------
-     Во вкладке у страницы редактора лишнего много: справка на пол-экрана,
-     пустая библиотека, вывод сборки и кнопки, которые дублируют работу
-     шапки вкладки и панели «Ассемблер».
+  /* ---------- режим правки и клавиатура Android ----------
+     Страница редактора помнит режим правки между заходами. Во вкладке
+     это лишнее: открываемся всегда в наборе кнопками, клавиатуру
+     включает только «Правка текста». */
+  function setEdit(on) {
+    var a = api();
+    if (a && typeof a.setEdit === 'function') {
+      try { a.setEdit(!!on); return true; } catch (e) { /* ниже */ }
+    }
+    return false;
+  }
 
-     Убираем прямо в документе iframe (он того же источника), саму
-     asm-page.html не трогаем — по прямой ссылке страница остаётся полной. */
+  function grabKeyboardAway() {
+    setEdit(false);
+    var area = innerArea();
+    if (area) { try { area.blur(); } catch (e) {} }
+  }
+
+  /* ---------- «Вставить» без выезда клавиатуры ----------
+     Своя кнопка страницы при неудачном чтении буфера включала режим
+     правки и фокусировала поле — от этого выезжала клавиатура Android
+     и страница прыгала. Перехватываем кнопку целиком: буфер читаем
+     сами, режим правки не трогаем. */
+  function guardPaste(d) {
+    if (!d || !d.documentElement) return false;
+    if (d.documentElement.getAttribute('data-mk-paste') === '1') return true;
+    d.documentElement.setAttribute('data-mk-paste', '1');
+
+    d.addEventListener('click', function (ev) {
+      var b = ev.target && ev.target.closest ? ev.target.closest('#btnPaste') : null;
+      if (!b) return;
+
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+
+      var a = api();
+
+      function apply(text) {
+        if (a && typeof a.applyPaste === 'function') {
+          try { a.applyPaste(text); return; } catch (e) { /* ниже */ }
+        }
+        if (a && typeof a.setText === 'function') {
+          try { a.setText(String(text == null ? '' : text)); } catch (e) { /* ниже */ }
+        }
+      }
+
+      if (!global.navigator || !global.navigator.clipboard ||
+          typeof global.navigator.clipboard.readText !== 'function') {
+        say('Браузер не дал прочитать буфер — включи «Правка текста» и вставь вручную');
+        return;
+      }
+
+      try {
+        global.navigator.clipboard.readText().then(apply).catch(function () {
+          say('Браузер не дал прочитать буфер — включи «Правка текста» и вставь вручную');
+        });
+      } catch (e) {
+        say('Браузер не дал прочитать буфер — включи «Правка текста» и вставь вручную');
+      }
+    }, true);
+
+    return true;
+  }
+
+  /* ---------- уборка страницы редактора во вкладке ---------- */
   function tidy() {
-    var fr = frame();
-    var d = null;
-    try { d = fr && fr.contentDocument; } catch (e) { return false; }
+    var d = doc();
     if (!d || !d.body || !d.head) return false;
-    if (d.documentElement.getAttribute('data-mk-tidy') === '1') return true;
+    if (d.documentElement.getAttribute('data-mk-tidy') === '1') {
+      guardPaste(d);
+      return true;
+    }
     d.documentElement.setAttribute('data-mk-tidy', '1');
 
     var st = d.createElement('style');
     st.textContent = [
-      /* лишние кнопки и блоки: передача в ассемблер — кнопкой шапки,
-         сборка — в панели «Ассемблер», разворот — один, в шапке вкладки */
       '#btnToCalc,#btnFs,#btnBuild,#btnFormat,#btnLib,#btnJson,#out,.lib{display:none!important}',
 
-      /* справка -> раскрывашка «Как набирать», закрыта по умолчанию */
       '.mk-help{margin:10px 0 0;border-top:1px solid var(--line);padding-top:6px}',
       '.mk-help>summary{cursor:pointer;color:var(--muted);font-size:12.5px;padding:4px 0;',
         '-webkit-user-select:none;user-select:none;list-style:none;display:block}',
@@ -183,12 +252,10 @@
       '.mk-help[open]>summary{color:var(--ink)}',
       '.mk-help .hint{margin:6px 0 0}',
 
-      /* две оставшиеся кнопки — ровной парой на всю ширину */
       '.acts{grid-template-columns:1fr 1fr!important}'
     ].join('');
     d.head.appendChild(st);
 
-    /* справка -> details «Как набирать», закрыт по умолчанию */
     var hint = d.querySelector('.hint');
     if (hint && !(hint.parentNode && hint.parentNode.className === 'mk-help')) {
       var det = d.createElement('details');
@@ -200,11 +267,10 @@
       det.appendChild(hint);
     }
 
-    /* библиотека редактора: во вкладке не нужна вовсе —
-       кнопка «Сохранить в библиотеку» тоже скрыта */
     var lib = d.querySelector('.lib');
     if (lib) lib.style.display = 'none';
 
+    guardPaste(d);
     return true;
   }
 
@@ -230,7 +296,6 @@
       var Ev = fr.contentWindow.Event;
       area.dispatchEvent(new Ev('input', { bubbles: true }));
     } catch (e) {}
-    try { area.focus(); } catch (e) {}
     return true;
   }
 
@@ -342,6 +407,14 @@
     return b;
   }
 
+  function onFrameLoad() {
+    tidy();
+    guardPaste(doc());
+    /* во вкладке всегда стартуем в наборе кнопками */
+    setEdit(false);
+    setTimeout(function () { tidy(); guardPaste(doc()); }, 250);
+  }
+
   function ensurePane() {
     if (document.getElementById(PANE_ID)) return true;
 
@@ -382,10 +455,7 @@
     fr.id = FRAME_ID;
     fr.title = 'Редактор ассемблера';
     fr.setAttribute('src', PAGE + '?embed=1&v=' + PAGE_V);
-    fr.addEventListener('load', function () {
-      tidy();
-      setTimeout(tidy, 250);
-    });
+    fr.addEventListener('load', onFrameLoad);
     body.appendChild(fr);
 
     box.appendChild(body);
@@ -425,12 +495,11 @@
     return full;
   }
 
-  /* страница редактора просит развернуть — своим сообщением asm-fs */
   global.addEventListener('message', function (e) {
     var d = e && e.data;
     if (!d || typeof d !== 'object') return;
     if (d.type === 'asm-fs') toggleFull();
-    if (d.type === 'asmready') tidy();
+    if (d.type === 'asmready') { tidy(); guardPaste(doc()); setEdit(false); }
   });
 
   /* ---------- показ вкладки ---------- */
@@ -445,13 +514,11 @@
       return false;
     }
 
-    /* Вкладки видны только в «Учёбе»: в «Работе» переключаем режим. */
     if (String(document.body.dataset.mode) === 'work') {
       var st = document.querySelector('#modeseg button[data-mode="study"]');
       if (st) { try { st.click(); } catch (e) {} }
     }
 
-    /* Тот же приём, что у ui.js: показ панелей идёт по body[data-tab]. */
     document.body.dataset.tab = TAB;
 
     var tabs = document.getElementById('tabs');
@@ -464,17 +531,19 @@
     try { localStorage.setItem(TAB_KEY, TAB); } catch (e) {}
 
     tidy();
-    setTimeout(tidy, 200);
+    guardPaste(doc());
+    grabKeyboardAway();
+    setTimeout(function () { tidy(); guardPaste(doc()); }, 200);
 
     say('Редактор: «→ в ассемблер» кладёт текст в панель «Ассемблер» ' +
         'на вкладке «Код». В память ничего не пишется.');
     return true;
   }
 
-  /* ---------- перехват клика по своей вкладке ----------
-     ui.js слушает #tabs в фазе всплытия и на любой data-tab зовёт
-     setTab(). Для «editor» он свёл бы выбор к «Числа», поэтому клик
-     перехватывается раньше и до ui.js не доходит. */
+  /* ---------- перехват клика по вкладкам ----------
+     Свой клик гасим здесь (ui.js свёл бы его к «Числа»), а при уходе
+     на любую другую вкладку снимаем режим правки — клавиатура Android
+     не должна оставаться на экране. */
   function hookTabs() {
     var tabs = document.getElementById('tabs');
     if (!tabs || tabs.getAttribute('data-mk-asm-tab') === '1') return;
@@ -482,7 +551,13 @@
 
     tabs.addEventListener('click', function (e) {
       var b = e.target && e.target.closest ? e.target.closest('button[data-tab]') : null;
-      if (!b || b.getAttribute('data-tab') !== TAB) return;
+      if (!b) return;
+
+      if (b.getAttribute('data-tab') !== TAB) {
+        grabKeyboardAway();
+        return;
+      }
+
       e.preventDefault();
       e.stopPropagation();
       full = false;
@@ -512,6 +587,8 @@
     fromAsm: fromAsm,
     field: asmField,
     tidy: tidy,
+    setEdit: setEdit,
+    keyboardOff: grabKeyboardAway,
     toggleFull: toggleFull,
     setFull: setFull,
     isFull: function () { return full; },
