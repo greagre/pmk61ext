@@ -40,7 +40,7 @@
     padding:10px 10px calc(10px + env(safe-area-inset-bottom));
     -webkit-tap-highlight-color:transparent;
   }
-  .hd{display:flex;align-items:center;gap:8px;padding:2px 0 10px}
+  .hd{display:flex;align-items:center;gap:8px;padding:2px 0 10px;flex-wrap:wrap}
   .hd h1{font-size:17px;margin:0;font-weight:600;letter-spacing:.2px;flex:1 1 auto}
   .hd button{flex:0 0 auto}
   button{
@@ -196,14 +196,22 @@
   .lib .item button{padding:6px 10px;font-size:13px}
   .lib .empty{color:var(--muted);font-size:13px}
   .hint{color:var(--muted);font-size:12.5px;margin:10px 0 0;line-height:1.5}
-  body.embed .hd{display:none}
+
+  /* Во вкладке «Редактор» шапка НЕ скрывается целиком: раньше стояло
+     body.embed .hd{display:none}, и вместе с заголовком пропадали кнопки
+     «Правка текста», «Вставить» и ⛶ — из-за этого нельзя было вставить
+     программу из буфера. Теперь во вкладке прячется только заголовок. */
+  body.embed .hd h1{display:none}
+  body.embed .hd{padding-bottom:6px}
   body.embed{padding-top:6px}
 </style>
 </head>
 <body>
 <div class="hd">
   <h1>Редактор ассемблера</h1>
+  <button id="btnPaste" type="button" title="Вставить текст из буфера обмена">Вставить</button>
   <button id="btnEdit" type="button" title="Разрешить ввод с системной клавиатуры">Правка текста</button>
+  <button id="btnFs" type="button" title="Развернуть на весь экран">⛶</button>
   <button id="btnToCalc" type="button" hidden>В калькулятор</button>
 </div>
 
@@ -242,8 +250,9 @@
   страницу не двигает.
   Тап по тексту ставит курсор в это место — синяя черта показывает, куда встанет
   следующая команда, и подсвечивается вся строка. Под полем видно «стр. N · поз. K».
-  Шесть стрелок стоят в верхнем ряду клавиатуры, рядом с вкладками слоёв; если ряд
-  не помещается по ширине, он прокручивается вбок — тяни его пальцем влево.
+  Готовый текст можно не набирать, а вставить из буфера обмена кнопкой «Вставить»:
+  если в поле уже что-то есть, она спросит — заменить текст или вставить в курсор.
+  Кнопка ⛶ разворачивает редактор на весь экран и возвращает обратно.
   Каждый слой — три ряда кнопок. «пробел», «⏎» и «⌫» — один общий ряд внизу,
   он работает всегда и в слоях не повторяется.
   Первый тап по кнопке показывает её название и пояснение в строке над сеткой,
@@ -266,7 +275,7 @@
   var KEY_EDIT = 'pmk61ext/asm-page/edit';
   var MODEL    = 'mk-61-ext';
   var PAGES    = 4;
-  var VERSION  = 12;
+  var VERSION  = 13;
   var LINE_H   = 20;
   var PAD_X    = 10;
   var PAD_Y    = 10;
@@ -483,6 +492,16 @@
     var v = ta.value;
     ta.value = v.slice(0, pos.start) + ch + v.slice(pos.end);
     afterEdit(pos.start + ch.length);
+  }
+
+  /* вставка готового куска текста КАК ЕСТЬ, без добавления пробелов —
+     этим пользуется кнопка «Вставить» и передача из панели «Ассемблер» */
+  function insertRaw(t){
+    if (!t) return;
+    clampPos();
+    var v = ta.value;
+    ta.value = v.slice(0, pos.start) + t + v.slice(pos.end);
+    afterEdit(pos.start + t.length);
   }
 
   /* удалить знак: при выделении — всё выделенное, иначе символ слева */
@@ -739,6 +758,80 @@
     }
   }
 
+  /* ---------- вставка из буфера обмена ----------
+     Раньше вставить готовый текст было нельзя: поле readonly, а шапка
+     во вкладке скрывалась вместе с кнопкой «Правка текста». Теперь есть
+     своя кнопка: читаем буфер и, если в поле уже что-то набрано,
+     спрашиваем — заменить или вставить в место курсора. */
+  function applyPaste(t){
+    t = String(t == null ? '' : t).replace(/\r\n?/g, '\n');
+    if (!t.replace(/\s+/g, '')){
+      flash('В буфере обмена пусто или там только пробелы');
+      return;
+    }
+    if (ta.value.replace(/\s+/g, '').length){
+      var ok = window.confirm(
+        'В редакторе уже есть текст.\n\n' +
+        'ОК — заменить его вставленным.\n' +
+        'Отмена — вставить в место курсора.'
+      );
+      if (ok){
+        setText(t);
+        flash('Вставлено: ' + t.split('\n').length + ' строк');
+        return;
+      }
+      insertRaw(t);
+      flash('Вставлено в место курсора: ' + t.split('\n').length + ' строк');
+      return;
+    }
+    setText(t);
+    flash('Вставлено: ' + t.split('\n').length + ' строк');
+  }
+
+  function manualPaste(){
+    setEdit(true);
+    try{
+      ta.focus();
+      ta.setSelectionRange(pos.start, pos.end);
+    }catch(e){}
+    flash('Браузер не дал прочитать буфер — включена правка: нажми и удерживай поле → «Вставить»');
+  }
+
+  function pasteClip(){
+    if (!navigator.clipboard || typeof navigator.clipboard.readText !== 'function'){
+      manualPaste();
+      return;
+    }
+    try{
+      navigator.clipboard.readText().then(applyPaste).catch(manualPaste);
+    }catch(e){
+      manualPaste();
+    }
+  }
+
+  /* ---------- полный экран ----------
+     Во вкладке калькулятора мы внутри iframe, поэтому просим развернуть
+     вкладку у родителя. На отдельной странице разворачиваемся сами. */
+  function toggleFs(){
+    if (window.self !== window.top){
+      try{ parent.postMessage({ type: 'asm-fs' }, '*'); }catch(e){}
+      return;
+    }
+    if (document.fullscreenElement){
+      if (document.exitFullscreen){
+        try{ document.exitFullscreen(); }catch(e){}
+      }
+      return;
+    }
+    var de = document.documentElement;
+    if (de && de.requestFullscreen){
+      var p = de.requestFullscreen();
+      if (p && p.catch) p.catch(function(){ flash('Полный экран не разрешён браузером'); });
+    } else {
+      flash('Полный экран в этом браузере недоступен');
+    }
+  }
+
   /* ---------- библиотека ---------- */
 
   function libRead(){
@@ -848,6 +941,9 @@
     setEdit(ta.readOnly);
     if (!ta.readOnly) flash('Правка включена: тапни по тексту — откроется клавиатура');
   });
+
+  $('btnPaste').addEventListener('click', pasteClip);
+  $('btnFs').addEventListener('click', toggleFs);
 
   /* ---------- нажатия ---------- */
 
@@ -998,6 +1094,10 @@
     build: build,
     format: formatText,
     insert: insert,
+    insertRaw: insertRaw,
+    paste: pasteClip,
+    applyPaste: applyPaste,
+    toggleFs: toggleFs,
     insertToken: insertToken,
     insertPlain: insertPlain,
     backspace: backspace,
