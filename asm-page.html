@@ -103,23 +103,31 @@
     margin-top:10px;background:var(--panel);border:1px solid var(--line);
     border-radius:12px;padding:8px;
   }
-  /* панель слоёв: вкладки слева, шесть стрелок справа в этом же ряду */
-  .k61-tabs{display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap;align-items:center}
-  .k61-tab{padding:5px 9px;font-size:12.5px;border-radius:8px}
+  .k61-tabs{display:flex;gap:4px;margin-bottom:6px;flex-wrap:nowrap;align-items:center;overflow-x:auto}
+  .k61-tab{padding:6px 8px;font-size:12px;border-radius:8px;flex:0 0 auto}
   .k61-tab.on{border-color:var(--accent);color:var(--accent);font-weight:600}
-  .k61-nav{display:flex;gap:4px;margin-left:auto}
+  .k61-nav{display:flex;gap:2px;margin-left:auto;flex:0 0 auto}
   .k61-move{
-    padding:5px 0;min-width:27px;font-size:12.5px;line-height:1.15;
+    padding:0;min-width:26px;width:26px;height:28px;font-size:12px;line-height:26px;
     border-radius:7px;text-align:center;
   }
-  .k61-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
-  .k61-grid.k61-byte{grid-template-columns:repeat(8,1fr)}
-  .k61-grid.k61-reg,.k61-grid.k61-labels{grid-template-columns:repeat(5,1fr)}
+  .k61-prev{
+    display:flex;align-items:center;min-height:34px;padding:4px 9px;margin-bottom:6px;
+    background:var(--field);border:1px solid var(--line);border-radius:9px;
+    font-size:12px;line-height:1.3;color:var(--muted);
+  }
+  .k61-prev.on{color:var(--ink);border-color:var(--accent)}
+  .k61-prev b{color:var(--accent);font-weight:700;flex:0 0 auto;margin-right:2px}
+  .k61-row{display:flex;gap:5px;margin-bottom:5px}
+  .k61-row .k61-key{flex:1 1 0;min-width:0}
   .k61-key{
-    padding:12px 2px;
-    font:13px/1.1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    padding:11px 1px;
+    font:12.5px/1.1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
     white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
   }
+  .k61-key.sel{border-color:var(--accent);color:var(--accent);font-weight:700;background:var(--hl)}
+  .k61-common{display:grid;grid-template-columns:2fr 1fr 1fr;gap:5px;margin-top:7px}
+  .k61-common .k61-key{padding:12px 2px;font-size:13px}
   .k61-hint{font-size:12.5px;color:var(--muted);height:0;overflow:hidden}
   .k61-hint.show{height:auto;margin-bottom:6px}
   .k61-note{font-size:12.5px;color:var(--muted);margin:4px 0;line-height:1.45}
@@ -199,9 +207,11 @@
   Шесть стрелок стоят в верхнем ряду клавиатуры, рядом с вкладками слоёв.
   Каждый слой — три ряда кнопок. «пробел», «⏎» и «⌫» — один общий ряд внизу,
   он работает всегда и в слоях не повторяется.
+  Первый тап по кнопке показывает её название и пояснение в строке над сеткой,
+  второй тап по той же кнопке вставляет команду в текст.
   Поле только для чтения, поэтому системная клавиатура Android не выезжает.
-  «F» и «K» открывают свои слои. Нужен ручной ввод — включи «Правка текста»:
-  клавиатура появится только когда сам тапнешь по тексту.
+  Нужен ручной ввод — включи «Правка текста»: клавиатура появится только когда
+  сам тапнешь по тексту.
 </p>
 
 <script src="profiles.js?v=14"></script>
@@ -216,7 +226,7 @@
   var KEY_EDIT = 'pmk61ext/asm-page/edit';
   var MODEL    = 'mk-61-ext';
   var PAGES    = 4;
-  var VERSION  = 8;
+  var VERSION  = 9;
   var LINE_H   = 20;
   var PAD_X    = 10;
   var PAD_Y    = 10;
@@ -532,8 +542,6 @@
 
     pos.start = p;
     pos.end = p;
-    /* нативную каретку двигаем только если поле уже в фокусе:
-       setSelectionRange на неактивном поле фокуса не даёт, но лишний раз не трогаем */
     if (!ta.readOnly && document.activeElement === ta){
       try{ ta.setSelectionRange(p, p); }catch(e){}
     }
@@ -930,6 +938,6 @@
   };
 })();
 </script>
-<script src="key61.js?v=5"></script>
+<script src="key61.js?v=6"></script>
 </body>
 </html>
