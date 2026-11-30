@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="topbar.css?v=2">
 <link rel="stylesheet" href="fields-white.css?v=1">
 <link rel="stylesheet" href="asm-tab-fix.css?v=1">
-<link rel="stylesheet" href="asm-panel-look.css?v=1">
+<link rel="stylesheet" href="asm-panel-look.css?v=2">
 </head>
 <body data-theme="classic" data-mode="study" data-tab="num">
 <div class="app">
@@ -189,6 +189,15 @@
 
      ВЕРСИИ ЭТОЙ ПРАВКИ (30.11.2026):
 
+       asm-panel-look.css — v2: ПОЛЕ АССЕМБЛЕРА НЕ РАСТЁТ БЕСКОНЕЧНО.
+                       Поле тянулось по числу строк, и при длинной программе
+                       кнопки уезжали вниз за экран — их приходилось искать
+                       прокруткой. Теперь до 200 px поле растёт как раньше,
+                       дальше текст прокручивается ВНУТРИ поля, а кнопки
+                       остаются на месте. max-height стоит с !important,
+                       иначе инлайновый style.height от скрипта панели его
+                       перебивал. Поле кодов (#codesSrc) ограничено так же.
+       index.html    — подключён asm-panel-look.css?v=2.
        asm-panel-look.css — v1: ПАНЕЛЬ «АССЕМБЛЕР» В ОДИН ВИД С РЕДАКТОРОМ.
                        Ряд кнопок был на flex-wrap, и каждая кнопка получала
                        ширину по длине надписи — отсюда три неровных ряда
@@ -197,7 +206,6 @@
                        занимает обе колонки. Список примеров — одна строка
                        42 px с рамкой и своей стрелкой (глобальное правило
                        layout.css select{flex:1} больше его не растягивает).
-       index.html    — подключён asm-panel-look.css?v=1 после asm-tab-fix.css.
        asm-tab-layout.js — v2: СВЁРНУТАЯ ВКЛАДКА — ТОЛЬКО ШАПКА.
                        В v1 была моя ошибка: файл ставил на список и на
                        нижний ряд инлайновые display:block/display:grid
@@ -214,7 +222,6 @@
                        нижний ряд — сетка 3 колонки.
                        Следит за состоянием: MutationObserver на класс
                        .mk-ed и на перестройку вкладки + таймер 800 мс.
-       index.html    — подключён asm-tab-layout.js?v=2 после asm-clean.js.
        asm-tab-fix.css — v1: тот же вид обычными правилами (остаётся
                        как запасной слой, если скрипт не загрузится).
        asm-clean.js  — v1: свёрнутая вкладка «Редактор» — только шапка,
