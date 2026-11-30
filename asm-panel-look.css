@@ -1,5 +1,5 @@
 /* =========================================================
-   pmk61ext / asm-panel-look.css  (v1, 30.11.2026)
+   pmk61ext / asm-panel-look.css  (v2, 30.11.2026)
 
    ПАНЕЛЬ «АССЕМБЛЕР: ТЕКСТ → ПАМЯТЬ» — ОДИН ВИД С РЕДАКТОРОМ
 
@@ -16,6 +16,19 @@
      • В layout.css есть глобальное правило select { flex: 1; ... },
        которое в других flex-контейнерах растягивает список по высоте.
 
+   ПРАВКА v2 (30.11.2026) — ПОЛЕ НЕ РАСТЁТ БЕСКОНЕЧНО
+
+     Поле текста подстраивалось под число строк: чем длиннее программа,
+     тем выше поле, и кнопки уезжали далеко вниз — на телефоне их
+     оставалось только искать прокруткой. Теперь высота поля ограничена:
+     до 200 px оно растёт как раньше, дальше текст прокручивается внутри
+     самого поля, а кнопки остаются на своих местах.
+
+     max-height стоит с !important намеренно: если скрипт панели ставит
+     высоту инлайновым style.height, обычное правило он бы перебил.
+     Прокрутка включена только по вертикали, горизонтальной нет —
+     длинные строки переносятся, как и было.
+
    Что делает этот файл
 
      • .asm-row становится сеткой 2 колонки, все кнопки одной ширины
@@ -27,7 +40,8 @@
        своя стрелка справа, flex:0 0 auto;
      • заголовок панели приведён к тому же весу и размеру, что
        название вкладки;
-     • поле текста и рамка панели — скругление 10 и 12.
+     • поле текста и рамка панели — скругление 10 и 12, высота поля
+       ограничена 200 px.
 
    Чего файл не трогает
 
@@ -36,7 +50,7 @@
 
    Подключение (index.html, после asm-tab-fix.css)
 
-     <link rel="stylesheet" href="asm-panel-look.css?v=1">
+     <link rel="stylesheet" href="asm-panel-look.css?v=2">
    ========================================================= */
 
 /* ---------- рамка панели и заголовок ---------- */
@@ -90,11 +104,33 @@
   border-color: var(--accent) !important;
 }
 
-/* ---------- поле текста ---------- */
+/* ---------- поле текста: растёт до предела, дальше прокрутка ---------- */
 #asmPanel textarea#asmSrc {
+  display: block;
+  width: 100% !important;
+  box-sizing: border-box;
+  min-height: 96px !important;
+  max-height: 200px !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  resize: none !important;
   border-radius: 10px;
   border: 1px solid var(--line);
   font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+/* то же ограничение для панели кодов: там та же беда с длинным текстом */
+#codesPanel textarea#codesSrc {
+  box-sizing: border-box;
+  min-height: 96px !important;
+  max-height: 200px !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  resize: none !important;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
 }
 
 /* ---------- кнопки: сетка 2 колонки, один размер ---------- */
