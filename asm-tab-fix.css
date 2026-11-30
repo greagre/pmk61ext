@@ -1,0 +1,144 @@
+/* =========================================================
+   pmk61ext / asm-tab-fix.css  (v1, 30.11.2026)
+
+   ВКЛАДКА «РЕДАКТОР» — ВЫПАДАЮЩИЙ СПИСОК И КНОПКИ В РАЗМЕР
+
+   Что было не так (по скриншоту пользователя):
+
+     • Выпадающий список «— свой текст —» раздуло на пустой овал
+       высотой в треть экрана, а подпись и стрелка уехали в середину.
+     • Кнопки нижнего ряда были разного размера и в два ряда.
+     • Шапка вкладки не была оформлена карточкой, как шапка панели
+       «Ассемблер: текст → память».
+
+   ПОЧЕМУ ЭТО СЛУЧИЛОСЬ
+
+   В layout.css есть глобальное правило для всех select:
+
+       select { flex: 1; padding: 9px 10px; font-size: 14px; ... }
+
+   Селектор вкладки лежит внутри .mk-ed — это flex-колонка
+   (display:flex; flex-direction:column). Для flex-элемента
+   «flex: 1» значит flex-grow:1 + flex-basis:0, поэтому список
+   забирал всё свободное место по высоте и растягивался.
+   Мои правила в asm-tab.js этот flex не сбрасывали.
+
+   ЧТО ДЕЛАЕТ ЭТОТ ФАЙЛ
+
+     • flex:0 0 auto и жёсткая высота 42 — список стал ровной
+       строкой с рамкой и скруглением 10, как в панели ассемблера;
+     • appearance:none + своя стрелка справа, чтобы на всех
+       прошивках выглядел одинаково;
+     • кнопки нижнего ряда: высота 34, один размер, flex:0 0 auto,
+       без растягивания;
+     • шапка вкладки (▾, «РЕДАКТОР», ⧉, ⛶) — карточка с рамкой
+       и скруглением 12, как шапка панели на вкладке «Код».
+
+   ЧЕГО ФАЙЛ НЕ ТРОГАЕТ
+
+   Логику, кнопки и содержимое страницы редактора внутри рамки.
+   Только размеры и вид шапки, списка и нижнего ряда вкладки.
+
+   ПОДКЛЮЧЕНИЕ (после layout.css и fields-white.css)
+
+     <link rel="stylesheet" href="asm-tab-fix.css?v=1">
+   ========================================================= */
+
+/* ---------- шапка вкладки: карточка как у панелей ---------- */
+#tabEditor .mk-ed-head {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 5px 6px;
+  margin: 0 0 6px;
+}
+
+/* ---------- выпадающий список: одна строка, а не овал ---------- */
+#tabEditor select.mk-ed-sel {
+  flex: 0 0 auto !important;
+  display: block;
+  width: 100% !important;
+  height: 42px !important;
+  min-height: 42px !important;
+  max-height: 42px !important;
+  margin: 0 0 6px !important;
+  padding: 0 36px 0 12px !important;
+  box-sizing: border-box;
+  border: 1px solid var(--line) !important;
+  border-radius: 10px !important;
+  background-color: var(--panel);
+  color: var(--text);
+  font: 13px/42px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: pointer;
+
+  /* своя стрелка вместо системной, чтобы не разъезжалась */
+  -webkit-appearance: none;
+  appearance: none;
+  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14'%3E%3Cpath d='M3 5.5 7 9.5 11 5.5' fill='none' stroke='%2367634f' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 14px 14px;
+}
+
+#tabEditor select.mk-ed-sel:focus {
+  outline: none;
+  border-color: var(--accent) !important;
+}
+
+/* ---------- нижний ряд кнопок: все одного размера ---------- */
+#tabEditor .mk-ed-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+#tabEditor .mk-ed-foot button {
+  flex: 0 0 auto !important;
+  height: 34px !important;
+  min-height: 34px !important;
+  padding: 0 12px !important;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel);
+  color: var(--text);
+  font: 600 12px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+#tabEditor .mk-ed-foot button:active {
+  background: var(--sel);
+  border-color: var(--accent);
+  color: var(--sel-ink);
+}
+
+#tabEditor .mk-ed-foot button.mk-on {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--sel);
+}
+
+/* ---------- иконки и сворачивание: тот же размер, что у кнопок ---------- */
+#tabEditor .mk-ed-head .mk-ed-ico,
+#tabEditor .mk-ed-head .mk-ed-fold {
+  flex: 0 0 auto !important;
+  width: 34px !important;
+  height: 34px !important;
+  border-radius: 9px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#tabEditor .mk-ed-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
