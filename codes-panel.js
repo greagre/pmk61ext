@@ -1,5 +1,5 @@
 /* =========================================================
-   pmk61 / codes-panel.js  (v3, 27.11.2026)
+   pmk61 / codes-panel.js  (v4, 30.11.2026)
 
    ПАНЕЛЬ «КОДЫ МК» — вставка программы кодами и нажатиями
 
@@ -11,7 +11,19 @@
    языка — а рядом показывает таблицу «адрес · код · нажатие», чтобы
    соответствие было видно, а не угадывалось.
 
-   ЧТО НОВОГО В v3
+   ЧТО НОВОГО В v4
+
+     • Префикс расширения F0 понимается в режиме нажатий как ПАРА
+       байт: «F0 00» — это две ячейки (F0 и 00), а не код F0 плюс
+       число «0», разложенное по разрядам. Раньше «00» после F0
+       становилось двумя цифрами, и вся программа уезжала на ячейку.
+     • Адрес прямо в тексте: токен «00:» задаёт адрес, с которого
+       пишется следующая команда, — листинг можно набирать построчно
+       и сверять с ассемблерным один в один.
+     • «Нажатиями» показывает такую пару как «F0 00», чтобы обратный
+       разбор вернул ровно ту же программу.
+
+   ЧТО БЫЛО В v3
 
      • Многоразрядные числа. В режиме нажатий токен из одних цифр —
        это ЧИСЛО, а не код: «1234» разворачивается в 01 02 03 04,
@@ -55,6 +67,8 @@
      «#62»    → то же самое
      «.54»    → код 54 (К НОП, как пишет «В текст»)
      «П→X2»   → по словарю имён ядра
+     «F0 00»  → F0 00: префикс расширения и второй байт, ДВЕ ячейки
+     «00:»    → адрес, с которого пишется следующая команда
 
    ЧИСТАЯ ЧАСТЬ
 
@@ -69,6 +83,7 @@
   var TEXT_KEY = 'pmk61/codesrc';
   var MODE_KEY = 'pmk61/codesmode';
   var NOP = 0x54;
+  var EXT_PREFIX = 0xF0;
   var DEFAULT_LEN = 420;
   var nameCache = null;
   var dotCache;
@@ -250,7 +265,11 @@
      Числа и коды различаются так:
        • в тексте есть команды (буквы/знаки) — цифровые токены это
          ЧИСЛА и разворачиваются по разрядам, а код пишется 0x62/#62;
-       • текст из одних hex-пар — это КОДЫ, как в журнале. */
+       • текст из одних hex-пар — это КОДЫ, как в журнале.
+
+     Особые случаи расширения МК-61:
+       • «F0 00» — префикс расширения и второй байт, ДВЕ ячейки;
+       • «00:»  — адрес, с которого пишется следующая команда. */
   function parseKeys(text, opts) {
     var o = opts || {};
     var len = (o.len > 0) ? Math.round(o.len) : DEFAULT_LEN;
@@ -271,6 +290,19 @@
       var hit = null;
       var used = 0;
 
+      /* «00:» — адрес строки: дальше пишем с него, как в листинге. */
+      var addrTok = /^([0-9a-f]{1,3}):$/i.exec(parts[i]);
+      if (addrTok) {
+        var na = num(addrTok[1]);
+        if (!(na >= 0 && na < len)) {
+          res.errors.push('адрес «' + parts[i] + '» вне 00–' + (len - 1));
+        } else {
+          addr = na;
+        }
+        i += 1;
+        continue;
+      }
+
       for (var take = 3; take >= 1; take--) {
         if (i + take > parts.length) continue;
         var joined = parts.slice(i, i + take).join('');
@@ -284,6 +316,33 @@
 
       var tok = parts[i];
       var bare = String(tok).replace(/^\./, '');
+
+      /* «F0 00» — префикс расширения и его второй байт. В памяти это
+         ДВЕ ячейки, поэтому второй токен читается как hex-код целиком,
+         а не раскладывается на цифры. */
+      if (!hit && /^F0$/i.test(bare)) {
+        var nx = parts[i + 1];
+        var nxText = (nx == null) ? '' : String(nx);
+        var nxOk = /^(0x|#)?[0-9a-f]{1,2}$/i.test(nxText);
+        var nxv = nxOk ? num(nxText.replace(/^#/, '0x')) : NaN;
+        if (!nxOk || !(nxv >= 0 && nxv <= 255)) {
+          res.errors.push(nx == null
+            ? 'после F0 нужен код второго байта (00–FF)'
+            : 'после F0 нужен код второго байта (00–FF), а не «' + nxText + '»');
+          i += 1;
+          continue;
+        }
+        if (addr + 2 > len) {
+          res.errors.push('пара F0 ' + hex2(nxv) + ' не влезает: нужно 2 ячейки, а до конца памяти ' +
+            (len - addr));
+        } else {
+          res.cells.push({ code: EXT_PREFIX, addr: addr, text: 'F0' });
+          res.cells.push({ code: nxv, addr: addr + 1, text: hex2(nxv) });
+          addr += 2;
+        }
+        i += 2;
+        continue;
+      }
 
       if (!hit) {
         if (/^\.[0-9a-f]{1,2}$/i.test(tok)) {
@@ -702,7 +761,9 @@
     showStat('Взято из памяти: ' + codes.length + ' яч. · кодами', 'ok');
   }
 
-  /* Показать память нажатиями — то, что человек набирал бы руками. */
+  /* Показать память нажатиями — то, что человек набирал бы руками.
+     Префикс расширения печатается ПАРОЙ «F0 00», иначе обратный разбор
+     прочитал бы второй байт как отдельное число и программа сдвинулась. */
   function doFromMemoryKeys() {
     var flat = memFlat();
     if (!flat) {
@@ -719,6 +780,13 @@
     var cells = [];
     for (var i = 0; i < codes.length; i++) {
       var c = codes[i];
+      if (c === EXT_PREFIX && i + 1 < codes.length) {
+        words.push('F0 ' + hex2(codes[i + 1]));
+        cells.push({ code: EXT_PREFIX, addr: i });
+        cells.push({ code: codes[i + 1], addr: i + 1 });
+        i += 1;
+        continue;
+      }
       var nm = '';
       if (MK && typeof MK.cmdName === 'function') {
         try { nm = MK.cmdName(c) || ''; } catch (e) { nm = ''; }
@@ -750,7 +818,7 @@
     area = document.createElement('textarea');
     area.id = 'codesSrc';
     area.spellcheck = false;
-    area.placeholder = '62 63 11 64 13 50\nили: П→X2 П→X3 − П→X4 ÷ С/П\nили числом: 1234 X→П2 С/П';
+    area.placeholder = '62 63 11 64 13 50\nили: П→X2 П→X3 − П→X4 ÷ С/П\nили построчно: 00: F0 00 10 X→П1';
     area.addEventListener('input', saveText);
     panel.appendChild(area);
 
@@ -830,7 +898,7 @@
     panel.appendChild(mk('div', 'asm-tip',
       'Коды: 62 63 11. Нажатия: П→X2 П→X3 − С/П. Числа: 10 → 1 и 0, ' +
       '1234 → 1 2 3 4, 3.14 → 3 ⋅ 1 4. Код среди нажатий: 0x62 или #62. ' +
-      'Адреса: [62,0] или 62:0. Комментарий: ;'));
+      'Расширение: F0 00 — это две ячейки. Адрес строки: 00: перед командой. Комментарий: ;'));
 
     listBox = mk('pre', 'codes-list');
     listBox.id = 'codesList';
@@ -879,6 +947,7 @@
     memCodes: memCodes,
     mount: mount,
     resetNames: function () { nameCache = null; dotCache = undefined; },
+    EXT_PREFIX: EXT_PREFIX,
     NOP: NOP
   };
 
