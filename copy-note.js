@@ -1,55 +1,79 @@
 /* =========================================================
-   pmk61ext / copy-note.js  (v1, 30.11.2026)
+   pmk61ext / copy-note.js  (v2, 30.11.2026)
 
-   ПОДСКАЗКА ПОСЛЕ КОПИРОВАНИЯ
+   КОПИРОВАНИЕ БЕЗ МУСОРА + ПОДСКАЗКА О ТОМ, ЧТО СКОПИРОВАНО
 
-   ЗАЧЕМ
+   ЗАПРОС, ИЗ КОТОРОГО ВЫРОСЛА v2
 
-   Кнопка ⧉ (два скрещённых квадрата) в шапке листинга программы,
-   а также такие же кнопки у «Ассемблера» и «Кодов и нажатий»,
-   копируют текст в буфер обмена. Копирует collapse.js, и он же
-   сообщает об этом плашкой библиотеки (MKSHELF.toast).
+   «Только у листинга нормально копирование. А в остальных вкладках
+   копируется не только содержимое окна, в котором код, а целиком
+   всё, что есть на этой вкладке. Это, конечно, не очень хорошо».
 
-   На телефоне единственным ЗАМЕТНЫМ откликом оказывался системный
-   овал Android внизу экрана: чёрный, без внятной надписи, в теме
-   калькулятора он не перекрашивается. Выглядело как сбой — и
-   пришлось объяснять, что кнопка не разворачивает листинг,
-   а копирует его.
+   ПРИЧИНА
 
-   ЧТО ДЕЛАЕТ ЭТОТ ФАЙЛ
+   collapse.js собирает текст панели так: если в панели есть поле
+   ввода и оно НЕ пустое — копируется значение поля; если поле
+   пустое — берётся innerText всей панели. Во втором случае
+   в буфер уезжают название панели, кнопки ⧉ и ⛶, подсказки
+   под полем и строка разбора — то есть «всё, что есть на вкладке».
 
-   Ловит нажатие на кнопки копирования и через мгновение пишет
-   в СТРОКУ ПОДСКАЗОК калькулятора — то место внизу, где обычно
-   появляются пояснения вида «Адрес 07 — пустая ячейка»:
+   ЧТО ДЕЛАЕТ v2
 
-     Листинг скопирован в буфер обмена: 11 стр. · 143 зн.
+   Перехватывает нажатие на кнопку копирования панели РАНЬШЕ
+   collapse.js (слушатель на документе в фазе перехвата) и копирует
+   СВОЁ, строго определённое:
 
-   Если плашки библиотеки на странице нет, дополнительно показывается
-   своя плашка в цветах темы, чтобы отклик был в любом случае.
+     asmPanel   «Ассемблер»        → значение поля #asmSrc
+     codesPanel «Коды и нажатия»   → значение поля #codesSrc
 
-   ЧЕГО ОН НЕ ДЕЛАЕТ
+   Ни заголовка, ни кнопок, ни подсказок — только текст, который
+   человек набирал. Хвостовые пробелы и пустые строки в конце срезаются.
 
-   Не копирует сам, не добавляет кнопок, не меняет поведение
-   collapse.js и не трогает память калькулятора — только объясняет,
-   что произошло.
+   Если поле пустое — в буфер не кладётся ничего, а в строке подсказок
+   появляется честное «В поле «Ассемблер» пусто — копировать нечего».
+   Раньше в этом случае молча уезжала вся панель, и в чате появлялся
+   текст с кнопками и заголовками.
+
+   Панели, которых нет в списке выше, слой не трогает: их по-прежнему
+   копирует collapse.js своим способом.
+
+   ЧТО ЕЩЁ ОСТАЛОСЬ ОТ v1
+
+   После копирования в строку подсказок калькулятора пишется, что
+   именно ушло в буфер и сколько там строк и знаков:
+
+     Ассемблер: скопировано 12 стр. · 143 зн. Память не тронута.
+
+   Для кнопки ⧉ в шапке листинга по-прежнему пишется статистика
+   листинга — сам листинг копирует collapse.js из строк .prow,
+   там мусора не было и нет.
+
+   ЧЕГО ФАЙЛ НЕ ДЕЛАЕТ
+
+   Не копирует листинг, не добавляет кнопок, не меняет память
+   калькулятора и не трогает оформление панелей.
 
    ПОДКЛЮЧЕНИЕ
 
-     <script src="copy-note.js?v=1"></script>
+     <script src="copy-note.js?v=2"></script>
 
    Ставится после collapse.js (кнопки копирования создаёт он).
    ========================================================= */
 (function (global) {
   'use strict';
 
-  var VERSION = 1;
+  var VERSION = 2;
 
-  /* Небольшая задержка: collapse.js успевает выполнить копирование
-     и, если оно не удалось, сказать об этом сам. */
+  /* collapse.js успевает выполнить копирование и, если оно не удалось,
+     сказать об этом сам. Для листинга ждём, пока он это сделает. */
   var DELAY = 90;
 
-  /* Сколько висит своя плашка. */
   var NOTE_MS = 2800;
+
+  /* Какая панель что копирует. Панели вне этого списка слой
+     не перехватывает — за них отвечает collapse.js. */
+  var PANEL_NAME = { asmPanel: 'Ассемблер', codesPanel: 'Коды и нажатия' };
+  var PANEL_FIELD = { asmPanel: '#asmSrc', codesPanel: '#codesSrc' };
 
   var noteEl = null;
   var noteTimer = null;
@@ -136,7 +160,66 @@
     else if (!ok) showNote(msg, bad);
   }
 
-  /* ---------- что именно скопировано ---------- */
+  /* ---------- объём скопированного ---------- */
+
+  function stats(text) {
+    if (!text) return '';
+    var lines = text.split('\n').length;
+    return lines + ' стр. · ' + text.length + ' зн.';
+  }
+
+  /* ---------- копирование ---------- */
+
+  function legacyCopy(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.top = '-1000px';
+    ta.style.left = '0';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    var ok = false;
+    try {
+      ta.select();
+      ta.setSelectionRange(0, text.length);
+      ok = document.execCommand('copy');
+    } catch (e) { ok = false; }
+    document.body.removeChild(ta);
+    return ok;
+  }
+
+  /* Одна надпись на попытку: либо «скопировано», либо честная ошибка.
+     Ветка с промисом нужна потому, что clipboard может отказать
+     уже после возврата из функции. */
+  function copyWithNote(text, okMsg, badMsg) {
+    function good() { say(okMsg); }
+    function fallback() {
+      if (legacyCopy(text)) say(okMsg);
+      else say(badMsg, true);
+    }
+
+    if (global.navigator && global.navigator.clipboard &&
+        typeof global.navigator.clipboard.writeText === 'function') {
+      try {
+        global.navigator.clipboard.writeText(text).then(good, fallback);
+        return;
+      } catch (e) { /* уходим в запасной путь */ }
+    }
+    fallback();
+  }
+
+  /* ---------- что именно копируем ---------- */
+
+  /* Текст поля панели. null — панель не наша, пусть решает collapse.js. */
+  function fieldText(panel) {
+    if (!panel || !panel.id) return null;
+    var sel = PANEL_FIELD[panel.id];
+    if (!sel) return null;
+    var area = panel.querySelector(sel);
+    if (!area) return null;
+    return String(area.value == null ? '' : area.value).replace(/\s+$/, '');
+  }
 
   function progText() {
     try {
@@ -147,46 +230,49 @@
     return '';
   }
 
-  function panelText(id) {
-    try {
-      if (id && global.MKFold && typeof global.MKFold.panelText === 'function') {
-        return String(global.MKFold.panelText(id) || '');
-      }
-    } catch (e) {}
-    return '';
-  }
-
-  function stats(text) {
-    if (!text) return '';
-    var lines = text.split('\n').length;
-    return lines + ' стр. · ' + text.length + ' зн.';
-  }
-
   /* ---------- реакция на нажатие ---------- */
 
   function onClick(ev) {
     var t = ev.target;
     if (!t || !t.closest) return;
 
-    var progBtn = t.closest('.pmk-prog-copy');
-    var toolBtn = t.closest('.pmk-tool-btn[data-tool="copy"]');
-    if (!progBtn && !toolBtn) return;
+    /* Кнопка копирования у панели. Слушатель в фазе перехвата,
+       поэтому collapse.js до кнопки уже не доберётся — иначе он
+       успел бы положить в буфер innerText всей панели. */
+    var copyBtn = t.closest('.pmk-tool-btn[data-tool="copy"]');
+    if (copyBtn) {
+      var panel = copyBtn.closest('.pmk-fold') || copyBtn.closest('.asm-panel');
+      var text = fieldText(panel);
+      if (text === null) return;
 
-    setTimeout(function () {
-      if (hintSaysFailure()) return;
+      ev.stopPropagation();
+      if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
 
-      if (progBtn) {
-        var s = stats(progText());
-        say(s ? 'Листинг скопирован в буфер обмена: ' + s
-              : 'Листинг скопирован в буфер обмена.');
+      var name = PANEL_NAME[panel.id] || 'Содержимое';
+
+      if (!text) {
+        say('В поле «' + name + '» пусто — копировать нечего.');
         return;
       }
 
-      var panel = toolBtn.closest('.pmk-fold');
-      var id = panel ? panel.id : '';
-      var s2 = stats(panelText(id));
-      say(s2 ? 'Содержимое панели скопировано: ' + s2
-             : 'Содержимое панели скопировано в буфер обмена.');
+      copyWithNote(
+        text,
+        name + ': скопировано ' + stats(text) + '. Память не тронута.',
+        'Браузер не дал скопировать. Выдели текст в поле и скопируй вручную.'
+      );
+      return;
+    }
+
+    /* Листинг копирует collapse.js из строк .prow — здесь только
+       пояснение, что именно ушло в буфер. */
+    var progBtn = t.closest('.pmk-prog-copy');
+    if (!progBtn) return;
+
+    setTimeout(function () {
+      if (hintSaysFailure()) return;
+      var s = stats(progText());
+      say(s ? 'Листинг скопирован в буфер обмена: ' + s
+            : 'Листинг скопирован в буфер обмена.');
     }, DELAY);
   }
 
@@ -194,13 +280,15 @@
 
   function boot() {
     injectCss();
-    document.addEventListener('click', onClick, false);
+    /* true — фаза перехвата: опережаем обработчик самой кнопки. */
+    document.addEventListener('click', onClick, true);
   }
 
   global.MKCopyNote = {
     version: VERSION,
     say: say,
     show: showNote,
+    fieldText: function (id) { return fieldText(document.getElementById(id)); },
     progStats: function () { return stats(progText()); }
   };
 
