@@ -2,405 +2,656 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
-<title>pmk61 · редактор ассемблера</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Редактор ассемблера — МК-61</title>
 <style>
-  * { box-sizing: border-box; }
-  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-         margin: 0; padding: 12px; background: #f6f7f9; color: #1c1f24; }
-  h1 { font-size: 18px; margin: 2px 0 6px; }
-  .lead { font-size: 13px; color: #5b6270; line-height: 1.45; margin-bottom: 12px; }
-  .card { background: #fff; border: 1px solid #e2e5ea; border-radius: 12px;
-          padding: 10px; margin-bottom: 12px; }
-  .lb { font-size: 12px; color: #5b6270; display: block; margin-bottom: 5px; font-weight: 600; }
-  textarea { width: 100%; min-height: 180px; font-family: ui-monospace, Menlo, Consolas, monospace;
-             font-size: 14px; line-height: 1.55; padding: 9px; border: 1px solid #cfd4dc;
-             border-radius: 9px; resize: vertical; background: #fbfcfd; color: #1c1f24;
-             tab-size: 2; }
-  textarea:focus { outline: 2px solid #2f6fed; outline-offset: -1px; }
+  :root{
+    --bg:#c9cabb;
+    --panel:#d6d7c8;
+    --ink:#1d1f1a;
+    --muted:#5c6053;
+    --line:#a8ab98;
+    --field:#f7f7f2;
+    --accent:#3a6ea5;
+    --ok:#2f7d4f;
+    --err:#a33a32;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#1b1d19;
+      --panel:#242722;
+      --ink:#e7e9df;
+      --muted:#9aa08e;
+      --line:#3a3f35;
+      --field:#111310;
+      --accent:#7aa7d8;
+      --ok:#6fc48b;
+      --err:#e08379;
+    }
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--bg);
+    color:var(--ink);
+    font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    padding:10px 10px calc(20px + env(safe-area-inset-bottom));
+  }
+  .hd{
+    display:flex;align-items:center;gap:10px;
+    padding:2px 0 10px;
+  }
+  .hd h1{
+    font-size:17px;margin:0;font-weight:600;letter-spacing:.2px;
+    flex:1 1 auto;
+  }
+  .hd button{
+    flex:0 0 auto;
+  }
+  button{
+    font:inherit;
+    color:var(--ink);
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:10px;
+    padding:9px 12px;
+    cursor:pointer;
+  }
+  button:active{transform:translateY(1px)}
+  button.primary{border-color:var(--accent);color:var(--accent);font-weight:600}
+  button.wide{width:100%}
 
-  /* Кнопки вставки. Крупные: палец на телефоне должен попадать
-     без прицеливания. Переносятся по строкам сами. */
-  .keys { display: flex; flex-wrap: wrap; gap: 6px; margin: 9px 0 4px; }
-  .keys button { font: 600 13px/1 ui-monospace, Menlo, Consolas, monospace;
-                 padding: 9px 10px; min-width: 44px; border: 1px solid #cfd4dc;
-                 border-radius: 9px; background: #fff; color: #1c1f24;
-                 cursor: pointer; -webkit-tap-highlight-color: transparent; }
-  .keys button:active { background: #e7ecf7; border-color: #2f6fed; }
-  .keys .sep { flex: 0 0 100%; height: 0; }
+  /* ---- поле с номерами строк ---- */
+  .field{
+    position:relative;
+    display:flex;
+    background:var(--field);
+    border:1px solid var(--ink);
+    border-radius:12px;
+    overflow:hidden;
+  }
+  .gutter{
+    flex:0 0 auto;
+    padding:10px 6px 10px 8px;
+    background:var(--panel);
+    border-right:1px solid var(--line);
+    color:var(--muted);
+    font:14px/20px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    text-align:right;
+    user-select:none;
+    overflow:hidden;
+    min-width:34px;
+  }
+  .gutter .ln{height:20px;white-space:pre}
+  .gutter .ln.bad{color:var(--err);font-weight:700}
+  #src{
+    flex:1 1 auto;
+    min-height:44vh;
+    border:0;
+    outline:0;
+    resize:vertical;
+    background:transparent;
+    color:var(--ink);
+    padding:10px 10px;
+    font:14px/20px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    white-space:pre;
+    overflow:auto;
+    tab-size:2;
+  }
 
-  .btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
-  .btn2 { font-size: 13px; padding: 9px 12px; border-radius: 9px; border: 1px solid #cfd4dc;
-          background: #fff; color: #1c1f24; cursor: pointer; font-weight: 600; }
-  .btn2.primary { background: #2f6fed; border-color: #2f6fed; color: #fff; }
-  .btn2.green { background: #1d8f52; border-color: #1d8f52; color: #fff; }
+  /* ---- кнопки вставки ---- */
+  .keys{
+    display:grid;
+    grid-template-columns:repeat(6,1fr);
+    gap:6px;
+    margin-top:10px;
+  }
+  .keys button{
+    padding:10px 4px;
+    font:13px/1.2 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+  }
+  .arrows{
+    display:grid;
+    grid-template-columns:repeat(4,1fr);
+    gap:6px;
+    margin-top:6px;
+  }
+  .acts{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:8px;
+    margin-top:12px;
+  }
+  .acts button.wide{grid-column:1 / -1}
 
-  .state { font-size: 12.5px; padding: 8px 10px; border-radius: 9px; background: #eef2fb;
-           color: #24468f; margin-top: 10px; line-height: 1.4; font-weight: 600; }
+  /* ---- вывод ---- */
+  .out{
+    margin-top:12px;
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:10px;
+    padding:10px;
+    font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    word-break:break-word;
+    min-height:20px;
+  }
+  .out .ok{color:var(--ok)}
+  .out .err{color:var(--err)}
+  .out .codes{
+    margin-top:6px;
+    padding:8px;
+    background:var(--field);
+    border-radius:8px;
+    overflow-wrap:anywhere;
+    white-space:pre-wrap;
+  }
+  .out ul{margin:6px 0 0;padding-left:18px}
+  .out li{margin:2px 0}
 
-  .codes { font: 13px/1.6 ui-monospace, Menlo, Consolas, monospace; padding: 9px 11px;
-           border-radius: 9px; background: #f2f4f7; color: #1c1f24;
-           word-break: break-word; min-height: 40px; }
-  .codes .pg { display: block; margin-top: 6px; color: #6b7280; font-size: 12px; }
-
-  .errs { margin: 0; padding: 0; list-style: none; }
-  .errs li { font-size: 12.5px; padding: 7px 10px; border-radius: 8px;
-             background: #fdeaea; color: #a92a2a; margin-top: 6px; line-height: 1.4; }
-  .okbox { font-size: 12.5px; padding: 8px 10px; border-radius: 9px; background: #eaf6ee;
-           color: #1d6b3f; margin-top: 6px; line-height: 1.4; }
-
-  .hint { font-size: 12px; color: #6b7280; margin: 8px 0 0; line-height: 1.45; }
-  .hint code { background: #eceff3; padding: 1px 4px; border-radius: 4px; }
-  .back { display: inline-block; font-size: 13px; color: #2f6fed; text-decoration: none;
-          margin-bottom: 8px; font-weight: 600; }
-  .foot { font-size: 12px; color: #8a909c; line-height: 1.5; margin-top: 8px; }
-  .ver { color: #5b6270; font-weight: 600; }
-
-  /* Режим встраивания: страница живёт в рамке внутри калькулятора,
-     поэтому всё «страничное» — ссылка назад, заголовок, вступление,
-     подвал — убирается. Тот же приём, что у program-map.html. */
-  body.embed { padding: 6px; background: transparent; }
-  body.embed .back, body.embed h1, body.embed .lead, body.embed .foot { display: none; }
-  body.embed .card { margin-bottom: 8px; padding: 8px; }
-  body.embed textarea { min-height: 150px; font-size: 13px; }
+  /* ---- библиотека ---- */
+  .lib{margin-top:16px}
+  .lib h2{font-size:15px;margin:0 0 8px}
+  .lib .item{
+    display:flex;align-items:center;gap:8px;
+    padding:8px 10px;
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:9px;
+    margin-bottom:6px;
+  }
+  .lib .item .nm{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .lib .item .sz{color:var(--muted);font:12px ui-monospace,monospace}
+  .lib .item button{padding:6px 10px;font-size:13px}
+  .lib .empty{color:var(--muted);font-size:13px}
+  .hint{color:var(--muted);font-size:12.5px;margin:10px 0 0;line-height:1.5}
+  body.embed .hd{display:none}
+  body.embed{padding-top:6px}
 </style>
 </head>
 <body>
-
-<a class="back" href="index.html">← к калькулятору</a>
-
-<h1>Редактор ассемблера</h1>
-<div class="lead">
-  Полноценный редактор: поле текста, кнопки вставки команд, сборка и готовые коды.
-  Собирает тот же <code>asm61.js</code>, что и в калькуляторе, поэтому результат
-  совпадает с панелью на вкладке «Код». Кнопки вставляют команду туда, где стоит курсор.
+<div class="hd">
+  <h1>Редактор ассемблера</h1>
+  <button id="btnToCalc" hidden>В калькулятор</button>
 </div>
 
-<div class="card">
-  <label class="lb">Текст программы</label>
-  <textarea id="src" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
-
-  <div class="keys" id="keys"></div>
-
-  <div class="btns">
-    <button class="btn2 primary" id="bBuild">Собрать</button>
-    <button class="btn2" id="bCheck">Проверить сборку</button>
-    <button class="btn2 green" id="bCopy">Скопировать коды</button>
-    <button class="btn2" id="bClear">Очистить текст</button>
-  </div>
-
-  <div class="state" id="state">Проверю текст и покажу, сколько ячеек займёт программа.</div>
+<div class="field">
+  <div class="gutter" id="gutter"></div>
+  <textarea id="src" spellcheck="false" autocapitalize="off" autocorrect="off" wrap="off" placeholder="; здесь программа"></textarea>
 </div>
 
-<div class="card">
-  <label class="lb">Коды программы</label>
-  <div class="codes" id="codes">—</div>
-  <ul class="errs" id="errs"></ul>
-  <div class="hint">
-    Одна строка — одна команда. Число можно слитно: <code>42</code>.
-    Страница: <code>.page 1</code>. Метка: <code>имя:</code>.
-    Адрес: <code>05</code>, <code>100</code>. Комментарий: <code>;</code> или <code>#</code>.
-  </div>
+<div class="keys" id="keys">
+  <button data-ins="X→П">X→П</button>
+  <button data-ins="П→X">П→X</button>
+  <button data-ins="F">F</button>
+  <button data-ins="K">K</button>
+  <button data-ins="БП">БП</button>
+  <button data-ins="F L0">F L0</button>
+  <button data-ins="С/П">С/П</button>
+  <button data-ins="В/О">В/О</button>
+  <button data-ins="ПРГ">ПРГ</button>
+  <button data-ins="Cx">Cx</button>
+  <button data-ins=":">метка:</button>
+  <button data-ins=".page ">.page</button>
 </div>
 
-<div class="foot">
-  Версия страницы: <span class="ver">1</span> ·
-  ассемблер: <span class="ver" id="aver">загружаю…</span> ·
-  ячеек в странице: <span class="ver" id="plen">—</span>
+<div class="arrows">
+  <button data-move="left" title="влево">◀</button>
+  <button data-move="right" title="вправо">▶</button>
+  <button data-move="home" title="в начало строки">⇤</button>
+  <button data-move="end" title="в конец строки">⇥</button>
 </div>
+
+<div class="acts">
+  <button id="btnBuild" class="primary">Собрать</button>
+  <button id="btnFormat">Оформить</button>
+  <button id="btnCopy">Скопировать программу</button>
+  <button id="btnLib">Сохранить в библиотеку</button>
+  <button id="btnJson">Выгрузить JSON</button>
+  <button id="btnClear">Очистить</button>
+</div>
+
+<div class="out" id="out"></div>
+
+<div class="lib">
+  <h2>Мои программы</h2>
+  <div id="libList"></div>
+</div>
+
+<p class="hint">
+  Одна строка — одна команда. Метка — отдельной строкой с двоеточием.
+  Комментарий — после «;». Номера слева только для ориентира: в копию
+  и в сборку они не попадают.
+</p>
 
 <script src="profiles.js?v=14"></script>
 <script src="asm61.js?v=5"></script>
+<script src="shelf.js"></script>
 <script>
-(function () {
+(function(){
   'use strict';
 
-  var PAGE_SIZE = 105;   /* как PROG_LEN у ядра */
-  var PAGES = 4;         /* как у ext61: 420 ячеек */
-  var TEXT_KEY = 'pmk61ext/asmpagesrc';
+  var KEY_TEXT = 'pmk61ext/asm-page/text';
+  var KEY_LIB  = 'pmk61ext/asm-page/lib';
+  var MODEL    = 'mk-61-ext';
+  var PAGES    = 4;
 
-  var src = document.getElementById('src');
-  var codes = document.getElementById('codes');
-  var errs = document.getElementById('errs');
-  var state = document.getElementById('state');
+  var ta = document.getElementById('src');
+  var gutter = document.getElementById('gutter');
+  var out = document.getElementById('out');
+  var libList = document.getElementById('libList');
+  var btnToCalc = document.getElementById('btnToCalc');
 
-  /* ---------- стартовый текст ---------- */
-
-  var DEFAULT_SRC = [
-    '; 7! — пример, который собирается и считается',
-    '; ожидается X = 5040 после С/П',
+  var TEMPLATE = [
+    '; Название — что делает программа',
+    '; ожидается X = …',
+    'start:',
     '7',
     'X→П 0',
-    '1',
-    'X→П 1',
-    'loop:',
-    'П→X 1',
-    'П→X 0',
-    '×',
-    'X→П 1',
-    'F L0 loop',
-    'П→X 1',
     'С/П'
   ].join('\n');
 
-  try {
-    var saved = localStorage.getItem(TEXT_KEY);
-    src.value = (saved === null || saved === '') ? DEFAULT_SRC : saved;
-  } catch (e) {
-    src.value = DEFAULT_SRC;
+  var lastErrors = [];
+
+  /* ---------- служебное ---------- */
+
+  function store(key, val){
+    try{
+      if (val === undefined) return localStorage.getItem(key);
+      localStorage.setItem(key, val);
+      return val;
+    }catch(e){ return null; }
   }
 
-  /* ---------- кнопки вставки ----------
-     Каждая кнопка несёт готовый текст. Пробел в конце — чтобы следующее
-     слово не прилипло: «X→П 0» набирается как кнопка + цифра. */
-  var KEYS = [
-    { t: 'X→П', ins: 'X→П ' },
-    { t: 'П→X', ins: 'П→X ' },
-    { t: 'F',   ins: 'F ' },
-    { t: 'K',   ins: 'K ' },
-    { t: 'БП',  ins: 'БП ' },
-    { t: 'F L0', ins: 'F L0 ' },
-    { t: 'С/П', ins: 'С/П' },
-    { t: 'В/О', ins: 'В/О' },
-    { t: 'ПРГ', ins: 'ПРГ' },
-    { t: 'Cx',  ins: 'Cx' },
-    { t: ':',   ins: ':' },
-    { t: '.page', ins: '.page ' }
-  ];
+  function $(id){ return document.getElementById(id); }
 
-  var keysBox = document.getElementById('keys');
+  /* ---------- номера строк ---------- */
 
-  /* Вставка в позицию курсора. execCommand не используем: он устарел
-     и на части движков портит историю отмены. setRangeText работает
-     и не сбрасывает выделение у остального текста. */
-  function insert(text) {
-    var start = src.selectionStart;
-    var end = src.selectionEnd;
-    var v = src.value;
-
-    /* Пробел перед командой, если курсор стоит сразу после буквы
-       или цифры: иначе «7» + «X→П » дадут «7X→П». */
-    var before = start > 0 ? v.charAt(start - 1) : '';
-    var lead = (before && !/\s/.test(before) && !/^\s*$/.test(text.charAt(0))) ? ' ' : '';
-
-    var add = lead + text;
-    src.value = v.slice(0, start) + add + v.slice(end);
-    var pos = start + add.length;
-
-    src.focus();
-    src.setSelectionRange(pos, pos);
-    remember();
+  function lineCount(){
+    return ta.value.split('\n').length;
   }
 
-  KEYS.forEach(function (k) {
-    var b = document.createElement('button');
-    b.type = 'button';
-    b.textContent = k.t;
-    b.title = 'Вставить: ' + k.ins.trim();
-    b.addEventListener('click', function (e) {
-      e.preventDefault();
-      insert(k.ins);
-    });
-    keysBox.appendChild(b);
-  });
+  function renderGutter(){
+    var n = lineCount();
+    var parts = [];
+    var bad = {};
+    for (var i = 0; i < lastErrors.length; i++){
+      if (lastErrors[i] && lastErrors[i].line) bad[lastErrors[i].line] = true;
+    }
+    for (var i = 1; i <= n; i++){
+      parts.push('<div class="ln' + (bad[i] ? ' bad' : '') + '">' + i + '</div>');
+    }
+    gutter.innerHTML = parts.join('');
+    gutter.scrollTop = ta.scrollTop;
+  }
 
-  /* ---------- стрелки: перенос курсора ---------- */
-  var arrows = document.createElement('div');
-  arrows.className = 'keys';
-  arrows.style.marginTop = '0';
-  [
-    { t: '←', move: 'left' },
-    { t: '→', move: 'right' },
-    { t: '↑', move: 'lineStart' },
-    { t: '↓', move: 'lineEnd' }
-  ].forEach(function (a) {
-    var b = document.createElement('button');
-    b.type = 'button';
-    b.textContent = a.t;
-    b.title = 'Двигает курсор, а не текст';
-    b.addEventListener('click', function (e) {
-      e.preventDefault();
-      var p = src.selectionStart;
-      var v = src.value;
-      var np = p;
+  function syncScroll(){
+    gutter.scrollTop = ta.scrollTop;
+  }
 
-      if (a.move === 'left') {
-        np = Math.max(0, p - 1);
-      } else if (a.move === 'right') {
-        np = Math.min(v.length, p + 1);
-      } else if (a.move === 'lineStart') {
-        var s = v.lastIndexOf('\n', p - 1);
-        np = (s < 0) ? 0 : s + 1;
-      } else {
-        var e2 = v.indexOf('\n', p);
-        np = (e2 < 0) ? v.length : e2;
+  /* ---------- текст ---------- */
+
+  function setText(t){
+    ta.value = t;
+    store(KEY_TEXT, t);
+    lastErrors = [];
+    renderGutter();
+  }
+
+  function insert(text){
+    var s = ta.selectionStart, e = ta.selectionEnd;
+    var v = ta.value;
+    var before = v.slice(0, s);
+    var after = v.slice(e);
+
+    /* пробел перед вставкой, если слева не пробел и не граница строки,
+       а вставляем не «:» и не «.page» (они сами к месту) */
+    var needBefore = '';
+    if (text !== ':' && text.indexOf('.page') !== 0 && before && !/\s$/.test(before)){
+      needBefore = ' ';
+    }
+    var needAfter = '';
+    if (text !== ':' && text.slice(-1) !== ' ' && after && !/^\s/.test(after)){
+      needAfter = ' ';
+    }
+
+    var add = needBefore + text + needAfter;
+    ta.value = before + add + after;
+    var pos = s + add.length;
+    ta.focus();
+    try{ ta.setSelectionRange(pos, pos); }catch(err){}
+    store(KEY_TEXT, ta.value);
+    renderGutter();
+  }
+
+  function move(kind){
+    var pos = ta.selectionStart;
+    var v = ta.value;
+    var p = pos;
+    if (kind === 'left') p = Math.max(0, pos - 1);
+    else if (kind === 'right') p = Math.min(v.length, pos + 1);
+    else if (kind === 'home') p = v.lastIndexOf('\n', Math.max(0, pos - 1)) + 1;
+    else if (kind === 'end'){
+      var nl = v.indexOf('\n', pos);
+      p = (nl === -1) ? v.length : nl;
+    }
+    ta.focus();
+    try{ ta.setSelectionRange(p, p); }catch(err){}
+  }
+
+  /* ---------- оформление ---------- */
+
+  function formatText(src){
+    var lines = String(src).split(/\r?\n/);
+    var res = [];
+    for (var i = 0; i < lines.length; i++){
+      var s = lines[i].replace(/[ \t]+$/, '');
+      var m = /^([^\s;][^\s:]*\s*:)\s*(\S[\s\S]*)$/.exec(s);
+      /* метка и команда в одной строке — развести по строкам */
+      if (m){
+        res.push(m[1].replace(/\s*:$/, ':'));
+        s = m[2];
       }
-
-      src.focus();
-      src.setSelectionRange(np, np);
-      scrollToCaret();
-    });
-    arrows.appendChild(b);
-  });
-  keysBox.parentNode.insertBefore(arrows, keysBox.nextSibling);
-
-  /* Прокрутка поля к курсору: на телефоне без этого курсор уезжает
-     за нижний край, и вставка выглядит «пропавшей». */
-  function scrollToCaret() {
-    var v = src.value;
-    var p = src.selectionStart;
-    var line = v.slice(0, p).split('\n').length;
-    var lh = parseFloat(getComputedStyle(src).lineHeight) || 20;
-    var want = (line - 3) * lh;
-    if (want > 0) src.scrollTop = want;
+      /* в описательной части — один пробел между словами */
+      var cm = /^([^;]*)(;[\s\S]*)$/.exec(s);
+      if (cm){
+        var head = cm[1].replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
+        s = head + (head ? ' ' : '') + cm[2];
+      } else {
+        s = s.replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
+      }
+      res.push(s);
+    }
+    /* лишние пустые строки — по одной */
+    var outLines = [];
+    var blanks = 0;
+    for (var j = 0; j < res.length; j++){
+      if (res[j] === ''){
+        blanks++;
+        if (blanks > 1) continue;
+      } else {
+        blanks = 0;
+      }
+      outLines.push(res[j]);
+    }
+    while (outLines.length && outLines[outLines.length - 1] === '') outLines.pop();
+    return outLines.join('\n');
   }
 
   /* ---------- сборка ---------- */
 
-  function hex(list) {
-    var out = [];
-    for (var i = 0; i < list.length; i++) {
-      var s = ((Number(list[i]) | 0) & 255).toString(16).toUpperCase();
-      out.push(s.length < 2 ? '0' + s : s);
-    }
-    return out;
-  }
-
-  function showErrors(list) {
-    errs.innerHTML = '';
-    if (!list || !list.length) return;
-    for (var i = 0; i < list.length; i++) {
-      var li = document.createElement('li');
-      li.textContent = list[i];
-      errs.appendChild(li);
-    }
-  }
-
-  function build(silent) {
-    var asm = (typeof window.MKAsm !== 'undefined') ? window.MKAsm : null;
-    if (!asm || typeof asm.assemble !== 'function') {
-      state.textContent = 'Ассемблер не загрузился. Проверь, что рядом лежит asm61.js.';
-      codes.textContent = '—';
+  function build(){
+    if (typeof MKAsm === 'undefined' || !MKAsm || typeof MKAsm.assemble !== 'function'){
+      out.innerHTML = '<span class="err">Ассемблер не загрузился (asm61.js).</span>';
       return null;
     }
-
-    var r = asm.assemble(src.value, { pageSize: PAGE_SIZE, pages: PAGES });
-    showErrors(r.errors);
-
-    if (!r.ok) {
-      codes.textContent = '—';
-      state.textContent = 'Не собралось: ' + (r.errors && r.errors.length
-        ? r.errors.length + ' ' + plural(r.errors.length, 'ошибка', 'ошибки', 'ошибок')
-        : 'ошибка без описания');
+    var r;
+    try{
+      r = MKAsm.assemble(ta.value, { model: MODEL, pages: PAGES });
+    }catch(e){
+      out.innerHTML = '<span class="err">Ошибка сборки: ' + esc(e && e.message ? e.message : e) + '</span>';
       return null;
     }
+    lastErrors = r.errors || [];
+    renderGutter();
 
-    /* Коды: по 10 в строке, страницы подписаны — так же, как в панели
-       калькулятора, чтобы глазами сверить было легко. */
-    var parts = [];
-    var list = hex(r.cells || []);
-    for (var i = 0; i < list.length; i += 10) {
-      parts.push(list.slice(i, i + 10).join(' '));
+    var html = '';
+    if (r.ok){
+      html += '<span class="ok">Собралось: ' + r.count + ' ячеек</span>';
+    } else {
+      html += '<span class="err">Ошибок: ' + lastErrors.length + '</span>';
+      html += '<ul>';
+      for (var i = 0; i < lastErrors.length && i < 20; i++){
+        var e = lastErrors[i];
+        html += '<li>Строка ' + e.line + ': ' + esc(e.msg) + '</li>';
+      }
+      if (lastErrors.length > 20) html += '<li>…и ещё ' + (lastErrors.length - 20) + '</li>';
+      html += '</ul>';
     }
-    codes.textContent = parts.join('\n') || '—';
-
-    var pagesUsed = 1;
-    if (r.cells && r.cells.length) {
-      pagesUsed = Math.floor((r.cells.length - 1) / PAGE_SIZE) + 1;
+    if (r.cells && r.cells.length){
+      html += '<div class="codes">' + hexBlock(r.cells) + '</div>';
     }
-
-    state.textContent = 'Собралось: ' + (r.count || 0) + ' ' +
-      plural(r.count || 0, 'ячейка', 'ячейки', 'ячеек') +
-      ' · страниц задействовано ' + pagesUsed + ' из ' + PAGES;
-
-    if (!silent) {
-      try { localStorage.setItem(TEXT_KEY, src.value); } catch (e) {}
-    }
+    out.innerHTML = html;
     return r;
   }
 
-  function plural(n, one, few, many) {
-    var a = Math.abs(n) % 100;
-    var b = a % 10;
-    if (a > 10 && a < 20) return many;
-    if (b > 1 && b < 5) return few;
-    if (b === 1) return one;
-    return many;
+  function hexBlock(cells){
+    var rows = [];
+    for (var i = 0; i < cells.length; i += 10){
+      var chunk = [];
+      for (var j = i; j < i + 10 && j < cells.length; j++){
+        var h = (cells[j] & 0xFF).toString(16).toUpperCase();
+        chunk.push(h.length < 2 ? '0' + h : h);
+      }
+      rows.push(chunk.join(' '));
+    }
+    return rows.join('\n');
   }
 
-  /* ---------- кнопки ---------- */
-
-  var timer = null;
-
-  function remember() {
-    try { localStorage.setItem(TEXT_KEY, src.value); } catch (e) {}
+  function esc(s){
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   }
 
-  /* Пересборка с задержкой: на каждом нажатии клавиши собирать весь
-     текст незачем, но и ждать кнопки не нужно — человек должен видеть
-     «занято N ячеек» сразу после правки. */
-  src.addEventListener('input', function () {
-    if (timer) clearTimeout(timer);
-    state.textContent = 'Текст изменён — пересобираю…';
-    errs.innerHTML = '';
-    timer = setTimeout(function () {
-      build(true);
-      remember();
-    }, 450);
-  });
+  /* ---------- копирование ---------- */
 
-  document.getElementById('bBuild').addEventListener('click', function () {
-    var r = build(false);
-    if (r && r.ok) scrollToCaret();
-  });
+  function copyText(){
+    var v = ta.value;
+    if (navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(v).then(function(){
+        flash('Программа скопирована — вставляй во вкладку ассемблера');
+      }).catch(function(){ legacyCopy(v); });
+    } else {
+      legacyCopy(v);
+    }
+  }
 
-  document.getElementById('bCheck').addEventListener('click', function () {
-    build(false);
-  });
+  function legacyCopy(v){
+    ta.focus();
+    ta.setSelectionRange(0, v.length);
+    var done = false;
+    try{ done = document.execCommand('copy'); }catch(e){ done = false; }
+    try{ ta.setSelectionRange(0, 0); }catch(e){}
+    flash(done ? 'Программа скопирована' : 'Не удалось скопировать — выдели текст вручную');
+  }
 
-  document.getElementById('bCopy').addEventListener('click', function () {
-    var r = build(false);
-    if (!r || !r.ok) {
-      state.textContent = 'Сначала исправь ошибки — копировать нечего.';
+  function flash(msg){
+    var old = out.innerHTML;
+    out.innerHTML = '<span class="ok">' + esc(msg) + '</span>';
+    setTimeout(function(){ if (out.innerHTML.indexOf(esc(msg)) !== -1) out.innerHTML = old; }, 2200);
+  }
+
+  /* ---------- библиотека ---------- */
+
+  function libRead(){
+    var raw = store(KEY_LIB);
+    var arr = [];
+    if (raw){
+      try{ arr = JSON.parse(raw); }catch(e){ arr = []; }
+    }
+    return Array.isArray(arr) ? arr : [];
+  }
+
+  function libWrite(arr){
+    store(KEY_LIB, JSON.stringify(arr));
+  }
+
+  function libRender(){
+    if (!libList) return;
+    var arr = libRead();
+    if (!arr.length){
+      libList.innerHTML = '<div class="empty">Пока пусто. Собери программу и нажми «Сохранить в библиотеку».</div>';
       return;
     }
-    var text = hex(r.cells || []).join(' ');
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(function () {
-        state.textContent = 'Коды скопированы: ' + text;
-      }, function () {
-        state.textContent = 'Браузер не дал скопировать. Коды: ' + text;
-      });
-    } else {
-      state.textContent = 'Буфер недоступен. Коды: ' + text;
+    var html = '';
+    for (var i = 0; i < arr.length; i++){
+      var it = arr[i];
+      html += '<div class="item" data-i="' + i + '">' +
+        '<span class="nm">' + esc(it.name) + '</span>' +
+        '<span class="sz">' + (it.count ? it.count + ' яч.' : '—') + '</span>' +
+        '<button data-act="load" data-i="' + i + '">В поле</button>' +
+        '<button data-act="del" data-i="' + i + '">Удалить</button>' +
+      '</div>';
+    }
+    libList.innerHTML = html;
+  }
+
+  function libSave(){
+    var r = build();
+    if (!r) return;
+    if (!r.ok){
+      out.innerHTML += '<div class="err">Не сохранено: в программе ошибки.</div>';
+      return;
+    }
+    var name = window.prompt('Название программы', 'Моя программа');
+    if (!name) return;
+    name = String(name).replace(/^\s+|\s+$/g, '');
+    if (!name) return;
+
+    var arr = libRead();
+    for (var i = 0; i < arr.length; i++){
+      if (arr[i].name === name){
+        var other = (arr[i].asm || '') !== ta.value;
+        var ok = window.confirm(other
+          ? 'Программа «' + name + '» уже есть с другим текстом. Заменить?'
+          : 'Программа «' + name + '» уже есть. Перезаписать?');
+        if (!ok) return;
+        arr.splice(i, 1);
+        break;
+      }
+    }
+    arr.push({
+      id: 'p-' + Date.now().toString(36),
+      name: name,
+      asm: ta.value,
+      cells: r.cells,
+      count: r.count,
+      savedAt: Date.now()
+    });
+    libWrite(arr);
+    libRender();
+    flash('Сохранено в библиотеку редактора: ' + name);
+  }
+
+  function libExport(){
+    var arr = libRead();
+    if (!arr.length){
+      flash('Библиотека пуста — нечего выгружать');
+      return;
+    }
+    var data = JSON.stringify({
+      version: 1,
+      made: new Date().toISOString(),
+      programs: arr
+    }, null, 2);
+    var blob = new Blob([data], { type: 'application/json' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = 'asm-library.json';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function(){
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }, 1000);
+    flash('Файл asm-library.json выгружен');
+  }
+
+  /* ---------- события ---------- */
+
+  ta.addEventListener('input', function(){
+    store(KEY_TEXT, ta.value);
+    renderGutter();
+  });
+  ta.addEventListener('scroll', syncScroll);
+  ta.addEventListener('click', syncScroll);
+  ta.addEventListener('keyup', syncScroll);
+
+  document.getElementById('keys').addEventListener('click', function(ev){
+    var b = ev.target.closest ? ev.target.closest('button[data-ins]') : null;
+    if (!b) return;
+    insert(b.getAttribute('data-ins'));
+  });
+
+  document.querySelector('.arrows').addEventListener('click', function(ev){
+    var b = ev.target.closest ? ev.target.closest('button[data-move]') : null;
+    if (!b) return;
+    move(b.getAttribute('data-move'));
+  });
+
+  $('btnBuild').addEventListener('click', function(){ build(); });
+
+  $('btnFormat').addEventListener('click', function(){
+    var pos = ta.selectionStart;
+    setText(formatText(ta.value));
+    try{ ta.setSelectionRange(Math.min(pos, ta.value.length), Math.min(pos, ta.value.length)); }catch(e){}
+    flash('Оформлено: метки отдельно, пробелы в порядке');
+  });
+
+  $('btnCopy').addEventListener('click', copyText);
+
+  $('btnLib').addEventListener('click', libSave);
+
+  $('btnJson').addEventListener('click', libExport);
+
+  $('btnClear').addEventListener('click', function(){
+    if (!ta.value) { setText(''); return; }
+    if (!window.confirm('Очистить текст редактора? Программа в библиотеке останется.')) return;
+    setText('');
+    out.innerHTML = '';
+  });
+
+  $('btnToCalc').addEventListener('click', function(){
+    var text = ta.value;
+    try{
+      parent.postMessage({ type: 'asmtoCalc', asm: text }, '*');
+      flash('Текст отправлен в калькулятор');
+    }catch(e){
+      flash('Окно-родитель недоступно');
     }
   });
 
-  document.getElementById('bClear').addEventListener('click', function () {
-    src.value = '';
-    remember();
-    codes.textContent = '—';
-    errs.innerHTML = '';
-    state.textContent = 'Поле очищено. Память калькулятора не тронута.';
-    src.focus();
+  libList.addEventListener('click', function(ev){
+    var b = ev.target.closest ? ev.target.closest('button[data-act]') : null;
+    if (!b) return;
+    var i = parseInt(b.getAttribute('data-i'), 10);
+    var arr = libRead();
+    if (!arr[i]) return;
+    if (b.getAttribute('data-act') === 'load'){
+      setText(arr[i].asm || '');
+      ta.focus();
+      flash('Загружено: ' + arr[i].name);
+    } else {
+      if (!window.confirm('Удалить «' + arr[i].name + '» из библиотеки редактора?')) return;
+      arr.splice(i, 1);
+      libWrite(arr);
+      libRender();
+    }
   });
 
   /* ---------- запуск ---------- */
 
-  if (typeof window.MKAsm !== 'undefined') {
-    document.getElementById('aver').textContent = 'v' + (window.MKAsm.version || '?');
-  } else {
-    document.getElementById('aver').textContent = 'не загрузился';
-  }
-  document.getElementById('plen').textContent = PAGE_SIZE + ' × ' + PAGES + ' = ' + (PAGE_SIZE * PAGES);
+  var saved = store(KEY_TEXT);
+  setText(saved && saved.length ? saved : TEMPLATE);
+  libRender();
 
-  /* Режим рамки: ?embed=1 — прячем страничное оформление. */
-  try {
-    if (location.search.indexOf('embed=1') >= 0) document.body.classList.add('embed');
-  } catch (e) {}
+  var inFrame = (window.self !== window.top);
+  if (inFrame) document.body.classList.add('embed');
+  btnToCalc.hidden = !inFrame;
 
-  build(false);
+  try{ parent.postMessage({ type: 'asmready' }, '*'); }catch(e){}
+
+  window.MKAsmPage = {
+    version: 1,
+    getText: function(){ return ta.value; },
+    setText: setText,
+    build: build,
+    format: formatText,
+    insert: insert
+  };
 })();
 </script>
 </body>
