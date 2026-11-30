@@ -100,9 +100,26 @@
   function fail(name, detail){ add(name, 'fail', detail); }
   function skip(name, detail){ add(name, 'skip', detail); }
 
-  function guard(name, fn, arg){
-    try { fn(arg); }
+  function guard(name, fn){
+    try { fn(); }
     catch (e) { fail(name, 'исключение: ' + (e && e.message ? e.message : e)); }
+  }
+
+  /* Ячейка → двузначный hex. Ассемблер отдаёт числа, а не строки, —
+     на этом и погорел первый вариант теста. */
+  function hexOf(c){
+    if (typeof c === 'string') return c.replace(/^0x/i, '').toUpperCase();
+    if (c && typeof c.code === 'string') return c.code.replace(/^0x/i, '').toUpperCase();
+    if (typeof c === 'number' && isFinite(c)) return ('0' + (c & 0xFF).toString(16)).slice(-2).toUpperCase();
+    return '??';
+  }
+
+  function errText(r){
+    return ((r && r.errors) || []).map(function(e){
+      if (!e) return '';
+      if (typeof e === 'string') return e;
+      return 'стр.' + e.line + ': ' + (e.msg || e.message || '');
+    }).join(' | ');
   }
 
   function draw(){
@@ -151,18 +168,17 @@
     var K = w.MKKey61;
     var A = w.MKAsm;
 
-    /* 1. Страница жива */
+    /* ---------- 1. Страница жива ---------- */
     if (d.body) pass('asm-page.html загрузилась', 'title: ' + (d.title || '—'));
     else fail('asm-page.html загрузилась', 'нет body');
 
-    /* 2. Версии */
     if (K && K.version) pass('key61.js подключён', 'версия ' + K.version);
     else fail('key61.js подключён', 'MKKey61 или его version не найдены');
 
-    if (A) pass('asm61.js подключён', 'MKAsm найден');
-    else fail('asm61.js подключён', 'MKAsm не найден');
+    if (A && A.assemble) pass('asm61.js подключён', 'MKAsm.assemble найден');
+    else fail('asm61.js подключён', 'MKAsm.assemble не найден');
 
-    /* 3. Мост страницы */
+    /* ---------- 2. Мост страницы ---------- */
     if (!P) {
       fail('мост MKAsmPage доступен', 'на странице нет window.MKAsmPage');
     } else {
@@ -214,62 +230,121 @@
       });
     }
 
-    /* 4. Сборка */
+    /* ---------- 3. Сборка ----------
+       ВАЖНО: одна строка — одна команда. Строка кодов через пробел
+       («01 41 61…») для ассемблера ОДНА неизвестная команда, поэтому
+       программа задаётся построчно, как её набирают руками. */
     if (!A || !A.assemble) {
       fail('MKAsm.assemble доступен', 'метод не найден');
     } else {
-      var src = '01 41 61 60 12 41 5D 00 02 61 50';
+      var src = [
+        '1',          /* 01 */
+        'X→П 1',      /* 41 */
+        'П→X 1',      /* 61 */
+        'П→X 0',      /* 60 */
+        '×',          /* 12 */
+        'X→П 1',      /* 41 */
+        'F L0 02',    /* 5D 00 02 */
+        'П→X 1',      /* 61 */
+        'С/П'         /* 50 */
+      ].join('\n');
+
       var want = ['01','41','61','60','12','41','5D','00','02','61','50'];
-      guard('сборка программы на 11 байт', function(){
+
+      guard('сборка программы из 9 строк', function(){
         var r = A.assemble(src);
-        if (!r) { fail('сборка программы на 11 байт', 'assemble вернул пусто'); return; }
-        var codes = (r.cells || []).map(function(c){
-          if (typeof c === 'string') return c.toUpperCase();
-          if (c && typeof c.code === 'string') return c.code.toUpperCase();
-          return String(c);
-        });
-        if (codes.length !== want.length) {
-          fail('сборка программы на 11 байт', 'ячеек ' + codes.length + ' вместо ' + want.length + '; ошибки: ' + JSON.stringify(r.errors || []));
+        if (!r) { fail('сборка программы из 9 строк', 'assemble вернул пусто'); return; }
+        if (!r.ok) {
+          fail('сборка программы из 9 строк', 'ошибки: ' + errText(r));
           return;
         }
-        pass('сборка программы на 11 байт', 'ячеек ' + codes.length);
+        var cells = r.cells || [];
+        if (cells.length !== want.length) {
+          fail('сборка программы из 9 строк', 'ячеек ' + cells.length + ' вместо ' + want.length);
+          return;
+        }
+        pass('сборка программы из 9 строк', 'ячеек ' + cells.length);
+
+        var got = cells.map(hexOf);
         var diff = [];
         for (var i = 0; i < want.length; i++) {
-          if (codes[i].replace(/^0x/i, '') !== want[i]) diff.push(i + ': ' + codes[i] + ' ≠ ' + want[i]);
+          if (got[i] !== want[i]) diff.push(i + ': ' + got[i] + ' ≠ ' + want[i]);
         }
-        if (!diff.length) pass('коды совпадают с ожидаемыми', want.join(' '));
+        if (!diff.length) pass('коды совпадают с ожидаемыми', got.join(' '));
         else fail('коды совпадают с ожидаемыми', diff.join('; '));
+      });
+
+      guard('команда с регистром даёт верный код', function(){
+        var r = A.assemble('X→П 4');
+        if (!r || !r.ok) { fail('команда с регистром даёт верный код', 'ошибки: ' + errText(r)); return; }
+        var h = hexOf(r.cells[0]);
+        if (h === '44') pass('команда с регистром даёт верный код', 'X→П 4 → 44');
+        else fail('команда с регистром даёт верный код', 'получилось ' + h + ' вместо 44');
+      });
+
+      guard('мусор отвергается', function(){
+        var r = A.assemble('абракадабра');
+        if (r && !r.ok && /неизвестн/i.test(errText(r))) pass('мусор отвергается', 'ассемблер сказал «неизвестная команда»');
+        else fail('мусор отвергается', 'ошибки не было: ' + errText(r));
       });
     }
 
-    /* 5. Кнопки не врут */
-    if (K && K.descr && A && A.assemble) {
-      var service = /^(метка|пробел|ввод|назад|вставить|новая строка|\.page|←|→|⇤|⇥|◀|▶|▲|▼)$/i;
-      var unknown = [], skipped = [], checked = 0;
+    /* ---------- 4. Кнопки не врут ----------
+       Команды с аргументом (X→П, БП, F L0…) без аргумента падают
+       с «Неизвестная команда» — это нормально. Поэтому токены
+       сверяются с таблицами asm61 и получают аргумент: регистр «1»
+       для RANGE, адрес «00» для переходов. */
+    if (K && K.descr && A && A.assemble && A.tables) {
+      var T = A.tables;
+      var unknown = [], checked = 0, svc = 0;
+
       Object.keys(K.descr).forEach(function(tok){
-        if (service.test(tok)) { skipped.push(tok); return; }
-        if (tok.length < 1) return;
+        var key = A.norm ? A.norm(tok) : tok;
+        var probe = null;
+
+        if (Object.prototype.hasOwnProperty.call(T.simple, key)) {
+          probe = key;
+        } else if (Object.prototype.hasOwnProperty.call(T.range, key)) {
+          probe = key + ' 1';
+        } else if (Object.prototype.hasOwnProperty.call(T.jumps, key)) {
+          probe = key + ' 00';
+        }
+
+        if (probe === null) { svc++; return; }
         checked++;
+
         try {
-          var r = A.assemble(tok);
-          var msg = ((r && r.errors) || []).map(function(e){ return (e && (e.msg || e.message)) || String(e); }).join(' ');
-          if (/неизвестн/i.test(msg)) unknown.push(tok);
+          var r = A.assemble(probe);
+          var msg = errText(r);
+          if (/неизвестн/i.test(msg)) unknown.push(tok + ' [' + probe + ']');
         } catch (e) {
           unknown.push(tok + ' (' + (e && e.message) + ')');
         }
       });
+
       if (!checked) {
-        skip('ни один токен клавиатуры не отвергнут ассемблером', 'в descr нет проверяемых токенов');
+        skip('ни один токен клавиатуры не отвергнут ассемблером', 'в descr нет командных токенов');
       } else if (!unknown.length) {
-        pass('ни один токен клавиатуры не отвергнут ассемблером', 'проверено ' + checked + ', служебных пропущено ' + skipped.length);
+        pass('ни один токен клавиатуры не отвергнут ассемблером',
+             'проверено ' + checked + ', служебных пропущено ' + svc);
       } else {
         fail('ни один токен клавиатуры не отвергнут ассемблером', 'неизвестные: ' + unknown.join(', '));
       }
     } else {
-      skip('ни один токен клавиатуры не отвергнут ассемблером', 'нужны MKKey61.descr и MKAsm');
+      skip('ни один токен клавиатуры не отвергнут ассемблером', 'нужны MKKey61.descr, MKAsm и MKAsm.tables');
     }
 
-    /* 6. Раскладка */
+    /* ---------- 5. Таблица кодов ---------- */
+    if (A && A.tables && A.tables.simple) {
+      var op = A.tables.simple['ОШИБКА'];
+      if (op === 0x3C) pass('команда ОШИБКА есть в таблицах', '0x3C — кнопку можно вернуть в слой F');
+      else if (op === undefined) skip('команда ОШИБКА есть в таблицах', 'в таблицах простых команд её нет');
+      else fail('команда ОШИБКА есть в таблицах', 'код ' + op + ' вместо 0x3C');
+    } else {
+      skip('команда ОШИБКА есть в таблицах', 'MKAsm.tables недоступны');
+    }
+
+    /* ---------- 6. Раскладка ---------- */
     if (K && K.layers) {
       var layers = [];
       try {
@@ -300,7 +375,7 @@
     var stamp = new Date();
     document.getElementById('stamp').textContent =
       'key61 ' + (K && K.version ? K.version : '?') +
-      ' · asm-page запущен ' + stamp.toLocaleString('ru-RU');
+      ' · тесты v2 · ' + stamp.toLocaleString('ru-RU');
 
     draw();
     running = false;
