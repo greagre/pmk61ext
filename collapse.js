@@ -1,19 +1,55 @@
 /* =========================================================
-   pmk61ext / collapse.js  (v4, 30.11.2026)
+   pmk61ext / collapse.js  (v5, 30.11.2026)
 
-   СВОРАЧИВАНИЕ, КОПИРОВАНИЕ И РАЗВОРОТ ПАНЕЛЕЙ
+   СВОРАЧИВАНИЕ, КОПИРОВАНИЕ, РАЗВОРОТ И РАСТЯГИВАНИЕ ПАНЕЛЕЙ
 
    Экран телефона короткий, а на вкладке «Код» друг под другом стоят
    четыре длинных блока: панель ассемблера, панель кодов, листинг
    расширения и журнал переходов. Пока все раскрыты, до калькулятора
    надо листать пол-экрана.
 
-   ЧТО НОВОГО В v4 (30.11.2026)
+   ЧТО НОВОГО В v5 (30.11.2026)
+
+   РАСТЯГИВАНИЕ ЯЗЫЧКОМ (запрос: «если программа больше 10 строчек,
+   приходится её перемещать — неудобно, может, можно растягивать
+   панельку во всех вкладках»).
+
+   Выбрано РУЧНОЕ растягивание, без авто-высоты: авто-режим пришлось бы
+   отключать при каждом ручном движении, а поведение становилось бы
+   непредсказуемым. Здесь всё просто и предсказуемо.
+
+   1. Внизу каждой панели — язычок (полоска с рисками).
+      Тянешь вниз — панель выше, вверх — ниже. Лимиты: 110 px снизу,
+      92% высоты экрана сверху: страницу целиком панель не съедает.
+
+   2. Вместе с панелью растут поля ввода (textarea) внутри неё.
+      Без этого получилось бы пустое место: тело панели выросло,
+      а поле осталось прежней высоты. Дельту движения получает каждое
+      textarea; ниже 88 px не опускается.
+
+   3. Высота запоминается в localStorage (ключ pmk61/panelh) отдельно
+      для каждой панели: {asmPanel: {h: 320, ta: [240]}}. Сохраняется
+      и высота тела, и высота полей — при возврате на страницу
+      восстанавливается ровно то, что человек оставил.
+
+   4. Двойной тап по язычку — сброс к высоте по умолчанию.
+      На телефоне dblclick приходит не всегда, поэтому двойной тап
+      считается самостоятельно: два касания подряд быстрее 380 мс
+      и без заметного движения (меньше 6 px).
+
+   5. В развёрнутой (⛶) и в свёрнутой панели язычок скрыт:
+      развёрнутая и так на весь экран, свёрнутая показывает одну строку.
+
+   6. Признак ручной высоты — data-hfixed="1" на панели. По нему CSS
+      снимает ограничение max-height у тела и включает прокрутку.
+      Сброс — атрибут убирается, панель возвращается к обычному виду.
+
+   Ручная высота и сворачивание независимы: свернул, раскрыл — высота
+   та же. И запоминание отдельное (pmk61/folded против pmk61/panelh).
+
+   ЧТО БЫЛО В v4 (30.11.2026)
 
    1. КОПИРОВАНИЕ (⧉) — в шапке каждой панели.
-      Просьба была такой: «в маленьких окнах, где что-то отображается,
-      нужна кнопка, чтобы скопировать всё содержимое целиком, а не
-      выделять и копировать руками».
       Что копируется:
         • если в панели есть поле ввода (textarea) и оно не пустое —
           его текст как есть, со всеми переводами строк;
@@ -75,11 +111,11 @@
    ПОЧЕМУ ОТДЕЛЬНЫМ ФАЙЛОМ, А НЕ ПРАВКОЙ ПАНЕЛЕЙ
 
    asm-editor.js — 38 000 знаков, codes-panel.js и ext61-ui.js держат
-   ссылки на свои поля в замыкании. Переписывать их ради двух кнопок
-   в шапке — значит трогать рабочий код, который только что проверен
-   прогонами (5040 и 1234). Слой находит панель по id, ставит в шапку
-   кнопки и ПЕРЕМЕЩАЕТ содержимое в обёртку. Перемещение узлов ссылок
-   не ломает: asm-editor продолжает работать со своим textarea,
+   ссылки на свои поля в замыкании. Переписывать их ради кнопок
+   в шапке и язычка — значит трогать рабочий код, который только что
+   проверен прогонами (5040 и 1234). Слой находит панель по id, ставит
+   в шапку кнопки и ПЕРЕМЕЩАЕТ содержимое в обёртку. Перемещение узлов
+   ссылок не ломает: asm-editor продолжает работать со своим textarea,
    ext61-ui пишет в свой body, панель кодов — в свой listBox.
 
    ЧТО СВОРАЧИВАЕТСЯ И ПО УМОЛЧАНИЮ
@@ -102,6 +138,7 @@
    Ключ отдельный от pmk61/codesrc и pmk61/asmsrc: сворачивание
    не зависит от того, что лежит в полях. Разворот на весь экран
    не запоминается намеренно.
+   Высота панелей — свой ключ pmk61/panelh, см. v5.
 
    ЧЕГО СЛОЙ НЕ ДЕЛАЕТ
 
@@ -112,6 +149,7 @@
   'use strict';
 
   var KEY = 'pmk61/folded';
+  var HKEY = 'pmk61/panelh';
 
   /* Панели по id и их состояние по умолчанию. */
   var PANELS = [
@@ -122,6 +160,7 @@
   ];
 
   var state = null;
+  var heights = null;
   var cssDone = false;
   var busy = false;
   var debounceTimer = null;
@@ -161,6 +200,80 @@
     state[id] = !!v;
     saveState();
     paintPanel(id);
+  }
+
+  /* ---------- высоты панелей ---------- */
+
+  function loadHeights() {
+    if (heights) return heights;
+    heights = {};
+    try {
+      var raw = global.localStorage.getItem(HKEY);
+      var o = raw ? JSON.parse(raw) : null;
+      if (o && typeof o === 'object' && !Array.isArray(o)) heights = o;
+    } catch (e) { heights = {}; }
+    return heights;
+  }
+
+  function saveHeights() {
+    try { global.localStorage.setItem(HKEY, JSON.stringify(heights)); } catch (e) {}
+  }
+
+  /* Предел высоты: страницу целиком панель не забирает. */
+  function maxH() {
+    var vh = global.innerHeight || 640;
+    return Math.max(160, Math.round(vh * 0.92));
+  }
+
+  function applyBodyHeight(panel, h) {
+    var body = panel.querySelector('.pmk-fold-body');
+    if (!body) return null;
+    panel.dataset.hfixed = '1';
+    body.style.height = h + 'px';
+    body.style.maxHeight = 'none';
+    body.style.overflow = 'auto';
+    return body;
+  }
+
+  function applySavedH(panel, id) {
+    var all = loadHeights();
+    var rec = all[id];
+    if (!rec || !rec.h) return;
+    var body = applyBodyHeight(panel, rec.h);
+    if (!body) return;
+    if (rec.ta && rec.ta.length) {
+      var tas = body.querySelectorAll('textarea');
+      for (var i = 0; i < tas.length && i < rec.ta.length; i++) {
+        if (rec.ta[i]) tas[i].style.height = rec.ta[i] + 'px';
+      }
+    }
+  }
+
+  function storeH(panel, id) {
+    var body = panel.querySelector('.pmk-fold-body');
+    if (!body) return;
+    var tas = body.querySelectorAll('textarea');
+    var ta = [];
+    for (var i = 0; i < tas.length; i++) ta.push(tas[i].offsetHeight);
+    loadHeights();
+    heights[id] = { h: body.offsetHeight, ta: ta };
+    saveHeights();
+  }
+
+  function resetH(panel, id) {
+    var body = panel.querySelector('.pmk-fold-body');
+    if (body) {
+      body.style.height = '';
+      body.style.maxHeight = '';
+      body.style.overflow = '';
+    }
+    var tas = body ? body.querySelectorAll('textarea') : [];
+    for (var i = 0; i < tas.length; i++) tas[i].style.height = '';
+    delete panel.dataset.hfixed;
+    loadHeights();
+    delete heights[id];
+    saveHeights();
+    hint('Высота панели сброшена.');
   }
 
   /* ---------- подсказки ---------- */
@@ -213,6 +326,23 @@
       /* Строка панели не должна «дёргаться» на тап. */
       '.pmk-fold > .pmk-fold-head{min-height:32px}',
 
+      /* ЯЗЫЧОК РАСТЯГИВАНИЯ (v5): полоска под телом панели.
+         touch-action: none — иначе браузер забирает движение себе
+         и вместо растягивания получается прокрутка страницы. */
+      '.pmk-grip{flex:none;height:18px;margin-top:2px;display:flex;align-items:center;',
+        'justify-content:center;cursor:ns-resize;touch-action:none;',
+        '-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}',
+      '.pmk-grip::before{content:"";width:46px;height:4px;border-radius:2px;',
+        'background:rgba(127,127,127,.5)}',
+      '.pmk-grip:active::before{background:rgba(127,127,127,.85)}',
+      /* Свёрнутая и развёрнутая панель язычок не показывает:
+         одна — строка, другая — уже весь экран. */
+      '.pmk-fold[data-folded="1"] > .pmk-grip{display:none}',
+      '.pmk-fold.is-full > .pmk-grip{display:none}',
+      /* Ручная высота: тело больше не ограничено по максимуму и само
+         прокручивается, если содержимое не поместилось. */
+      '.pmk-fold[data-hfixed="1"] > .pmk-fold-body{max-height:none;overflow:auto}',
+
       /* Разворот на весь экран — тот же приём, что у рамки «Карта»:
          position: fixed поверх страницы, z-index ниже библиотеки (9999). */
       '.pmk-fold.is-full{position:fixed;inset:0;z-index:1200;margin:0;border:0;border-radius:0;',
@@ -256,7 +386,7 @@
     return String(text).replace(/\u00a0/g, ' ').replace(/[ \t]+\n/g, '\n').trim();
   }
 
-  /* Листинг на вкладке «Код» (#prog) — строки trёх колонок:
+  /* Листинг на вкладке «Код» (#prog) — строки трёх колонок:
      адрес, команда, код. Собираем чистым текстом, без значков
      «▸» и без подсветки текущей строки. */
   function progText() {
@@ -349,6 +479,79 @@
       onClick(b);
     });
     return b;
+  }
+
+  /* ---------- язычок растягивания ---------- */
+
+  function makeGrip(panel, id) {
+    if (panel.querySelector('.pmk-grip')) {
+      applySavedH(panel, id);
+      return;
+    }
+
+    var g = document.createElement('div');
+    g.className = 'pmk-grip';
+    g.title = 'Потяни, чтобы изменить высоту · двойной тап — сброс';
+    g.setAttribute('role', 'separator');
+    g.setAttribute('aria-label', 'Изменить высоту панели');
+
+    var drag = null;
+    var lastTap = 0;
+
+    g.addEventListener('pointerdown', function (e) {
+      if (panel.classList.contains('is-full') || isFolded(id)) return;
+      var body = panel.querySelector('.pmk-fold-body');
+      if (!body) return;
+      e.preventDefault();
+      try { g.setPointerCapture(e.pointerId); } catch (err) {}
+
+      /* Запоминаем стартовые высоты: тела и каждого поля ввода.
+         Дальше каждое поле растёт на ту же дельту — иначе выросшая
+         панель показала бы пустое место вместо текста. */
+      var tas = body.querySelectorAll('textarea');
+      var list = [];
+      for (var i = 0; i < tas.length; i++) {
+        list.push({ el: tas[i], h: tas[i].offsetHeight });
+      }
+      drag = { y0: e.clientY, h0: body.offsetHeight, moved: 0, tas: list };
+    });
+
+    g.addEventListener('pointermove', function (e) {
+      if (!drag) return;
+      e.preventDefault();
+      var dy = e.clientY - drag.y0;
+      if (Math.abs(dy) > drag.moved) drag.moved = Math.abs(dy);
+      var nh = Math.max(110, Math.min(drag.h0 + dy, maxH()));
+      if (!applyBodyHeight(panel, nh)) return;
+      for (var i = 0; i < drag.tas.length; i++) {
+        var o = drag.tas[i];
+        o.el.style.height = Math.max(88, o.h + dy) + 'px';
+      }
+    });
+
+    function end() {
+      if (!drag) return;
+      var moved = drag.moved;
+      drag = null;
+      storeH(panel, id);
+
+      /* Двойной тап по язычку — сброс высоты. Считаем сами: на телефоне
+         dblclick приходит не всегда. Тап без движения — короче 6 px. */
+      var now = Date.now();
+      if (moved < 6) {
+        if (now - lastTap < 380) { lastTap = 0; resetH(panel, id); }
+        else lastTap = now;
+      } else {
+        lastTap = 0;
+      }
+    }
+
+    g.addEventListener('pointerup', end);
+    g.addEventListener('pointercancel', end);
+    g.addEventListener('dblclick', function () { resetH(panel, id); });
+
+    panel.appendChild(g);
+    applySavedH(panel, id);
   }
 
   /* ---------- разворот ---------- */
@@ -450,6 +653,7 @@
 
     if (panel.dataset && panel.dataset.pmkFold === '1') {
       applyFlag(panel, id);
+      makeGrip(panel, id);
       return true;
     }
 
@@ -510,6 +714,7 @@
 
     hookInside(panel, id);
     applyFlag(panel, id);
+    makeGrip(panel, id);
     return true;
   }
 
@@ -627,10 +832,26 @@
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape' && fullId) closeFull();
     });
+
+    /* Поворот экрана: ручная высота в пикселях могла стать больше
+       нового экрана — подрезаем до предела, запомненное не теряем. */
+    global.addEventListener('orientationchange', function () {
+      var lim = maxH();
+      loadHeights();
+      var ids = Object.keys(heights);
+      for (var i = 0; i < ids.length; i++) {
+        var rec = heights[ids[i]];
+        if (!rec || !rec.h || rec.h <= lim) continue;
+        var p = document.getElementById(ids[i]);
+        if (p) applyBodyHeight(p, lim);
+        rec.h = lim;
+      }
+      saveHeights();
+    });
   }
 
   global.MKFold = {
-    version: 4,
+    version: 5,
     paint: paint,
     isFolded: isFolded,
     setFolded: setFolded,
@@ -653,6 +874,23 @@
     copyProg: function () { return copyText(progText(), 'Листинг скопирован'); },
     progText: progText,
     panelText: function (id) { return panelText(document.getElementById(id)); },
+
+    /* Ручная высота: height('asmPanel', 380), height('asmPanel', 0) — сброс. */
+    height: function (id, px) {
+      var p = document.getElementById(id);
+      if (!p) return false;
+      var n = Number(px);
+      if (!n || n < 0) { resetH(p, id); return true; }
+      applyBodyHeight(p, Math.max(110, Math.min(n, maxH())));
+      storeH(p, id);
+      return true;
+    },
+    resetHeight: function (id) {
+      var p = document.getElementById(id);
+      if (p) resetH(p, id);
+    },
+    heights: function () { return loadHeights(); },
+
     ids: function () {
       var out = [];
       for (var i = 0; i < PANELS.length; i++) out.push(PANELS[i].id);
