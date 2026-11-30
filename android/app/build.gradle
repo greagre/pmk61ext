@@ -1,0 +1,33 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.greagre.mk61ext'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.greagre.mk61ext"
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName "0.1-test"
+    }
+
+    // Только debug: подпись отладочная, магазины такое не принимают.
+    buildTypes {
+        debug {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    // Сжимать assets не нужно: файлы читаются из APK как есть.
+    androidResources {
+        noCompress 'html', 'js', 'css'
+    }
+}
