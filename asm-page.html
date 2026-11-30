@@ -76,8 +76,9 @@
     font:14px/20px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
     white-space:pre;overflow:auto;tab-size:2;
     position:relative;z-index:2;
+    -webkit-user-select:text;user-select:text;
   }
-  #src[readonly]{cursor:default}
+  #src[readonly]{cursor:default;caret-color:transparent}
 
   /* подсветка текущей строки и маркер курсора — рисуются поверх поля */
   .hl{
@@ -133,6 +134,20 @@
   .k61-note{font-size:12.5px;color:var(--muted);margin:4px 0;line-height:1.45}
   .k61-back{margin-top:6px;width:100%;font-size:13px}
 
+  /* верхний ряд клавиатуры: ОДНА прокручиваемая строка.
+     Эти правила идут с !important, потому что key61.js добавляет свои стили
+     позже и без них перебил бы страничные. */
+  .k61 .k61-tabs{
+    display:flex!important;flex-wrap:nowrap!important;align-items:center;
+    gap:4px!important;overflow-x:auto!important;overflow-y:hidden!important;
+    -webkit-overflow-scrolling:touch;scrollbar-width:none;
+    margin-bottom:6px;padding-bottom:2px;
+  }
+  .k61 .k61-tabs::-webkit-scrollbar{height:0;display:none}
+  .k61 .k61-tab{flex:0 0 auto!important}
+  .k61 .k61-nav{flex:0 0 auto!important;display:flex;gap:2px;margin-left:0!important;padding-left:6px}
+  .k61 .k61-move{flex:0 0 auto!important}
+
   /* ---- вывод ---- */
   .out{
     margin-top:12px;background:var(--panel);border:1px solid var(--line);
@@ -176,7 +191,7 @@
 <div class="field">
   <div class="gutter" id="gutter"></div>
   <div class="srcwrap" id="srcwrap">
-    <textarea id="src" spellcheck="false" autocapitalize="off" autocorrect="off" wrap="off" readonly placeholder="; здесь программа"></textarea>
+    <textarea id="src" spellcheck="false" autocapitalize="off" autocorrect="off" wrap="off" readonly inputmode="none" placeholder="; здесь программа"></textarea>
     <div class="hl" id="hl"></div>
     <div class="caretline" id="caretline"></div>
   </div>
@@ -204,14 +219,16 @@
 <p class="hint">
   Тап по тексту ставит курсор в это место — синяя черта показывает, куда встанет
   следующая команда, и подсвечивается вся строка. Под полем видно «стр. N · поз. K».
-  Шесть стрелок стоят в верхнем ряду клавиатуры, рядом с вкладками слоёв.
+  Шесть стрелок стоят в верхнем ряду клавиатуры, рядом с вкладками слоёв; если ряд
+  не помещается по ширине, он прокручивается вбок — тяни его пальцем влево.
   Каждый слой — три ряда кнопок. «пробел», «⏎» и «⌫» — один общий ряд внизу,
   он работает всегда и в слоях не повторяется.
   Первый тап по кнопке показывает её название и пояснение в строке над сеткой,
   второй тап по той же кнопке вставляет команду в текст.
-  Поле только для чтения, поэтому системная клавиатура Android не выезжает.
-  Нужен ручной ввод — включи «Правка текста»: клавиатура появится только когда
-  сам тапнешь по тексту.
+  Поле только для чтения и с inputmode="none", поэтому системная клавиатура Android
+  не выезжает ни от тапа по тексту, ни от нажатий на кнопки.
+  Нужен ручной ввод — включи «Правка текста»: тогда клавиатура появится по тапу
+  в поле, а после ухода из поля режим можно выключить той же кнопкой.
 </p>
 
 <script src="profiles.js?v=14"></script>
@@ -226,7 +243,7 @@
   var KEY_EDIT = 'pmk61ext/asm-page/edit';
   var MODEL    = 'mk-61-ext';
   var PAGES    = 4;
-  var VERSION  = 9;
+  var VERSION  = 10;
   var LINE_H   = 20;
   var PAD_X    = 10;
   var PAD_Y    = 10;
@@ -673,10 +690,12 @@
     try{
       var wasReadonly = ta.readOnly;
       ta.readOnly = false;
+      ta.setAttribute('inputmode', 'none');
       ta.setSelectionRange(0, v.length);
       var done = document.execCommand('copy');
       try{ ta.setSelectionRange(pos.start, pos.end); }catch(e){}
       ta.readOnly = wasReadonly;
+      ta.setAttribute('inputmode', wasReadonly ? 'none' : 'text');
       flash(done ? 'Программа скопирована' : 'Не удалось скопировать — включи «Правка текста» и выдели вручную');
     }catch(e){
       flash('Не удалось скопировать — включи «Правка текста» и выдели вручную');
@@ -781,11 +800,14 @@
 
   /* ---------- режим правки ---------- */
 
-  /* ВАЖНО: включение режима правки НЕ фокусирует поле и не поднимает
-     системную клавиатуру. Клавиатура появится только тогда, когда человек
-     сам тапнет по тексту — это его осознанное действие. */
+  /* Включение режима правки НЕ фокусирует поле и не поднимает клавиатуру.
+     Клавиатура появится только по осознанному тапу в текст, причём лишь
+     потому, что в этом режиме у поля inputmode="text".
+     В режиме набора у поля inputmode="none" — Android клавиатуру не покажет
+     вообще, даже если поле как-то получит фокус. */
   function setEdit(on){
     ta.readOnly = !on;
+    try{ ta.setAttribute('inputmode', on ? 'text' : 'none'); }catch(e){}
     btnEdit.classList.toggle('on', !!on);
     store(KEY_EDIT, on ? '1' : '0');
     if (on){
@@ -828,14 +850,23 @@
     if (t && t.closest && t.closest('button')) ev.preventDefault();
   }, { passive: false });
 
-  /* тап по тексту — поставить курсор туда же (без фокуса и клавиатуры) */
+  /* Тап по тексту. passive:false и preventDefault здесь принципиальны:
+     раньше стояло passive:true, отменить действие браузера было нельзя,
+     и Android сам фокусировал поле — отсюда выезжала клавиатура. */
   ta.addEventListener(PRESS, function(ev){
-    if (!ta.readOnly) return;               /* в ручной правке браузер сам */
+    if (!ta.readOnly) return;                 /* в ручной правке браузер сам */
+    ev.preventDefault();
     var p = hitTest(ev);
     pos.start = p;
     pos.end = p;
     renderCaret();
-  }, { passive: true });
+  }, { passive: false });
+
+  /* страховка: если поле всё же получило фокус в режиме набора — снимаем его,
+     клавиатура не успевает остаться на экране */
+  ta.addEventListener('focus', function(){
+    if (ta.readOnly){ try{ ta.blur(); }catch(e){} }
+  }, true);
 
   ta.addEventListener('input', function(){
     rememberPos();
