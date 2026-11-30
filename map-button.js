@@ -1,50 +1,38 @@
 /* =========================================================
-   pmk61ext / map-button.js  (v8, 30.11.2026)
+   pmk61ext / map-button.js  (v9, 30.11.2026)
 
    КНОПКА «КАРТА ПРОГРАММЫ» В КАЛЬКУЛЯТОРЕ
 
    ЗАЧЕМ
 
-   Карта программы (Схема, Листинг, «Скопировать граф для чата») живёт
-   в program-map.html. Слой добавляет в шапку кнопку ◫ и по нажатию
-   открывает карту сразу с программой ИЗ ПАМЯТИ калькулятора:
+   Карта программы живёт в двух местах:
+     • панель «Карта программы» на вкладке «Код» (map-panel.js);
+     • отдельная страница program-map.html — резерв и самостоятельный
+       инструмент, если панель почему-то не работает.
 
-     program-map.html?code=01 02 51 00 00&fix=0
+   ЧТО ИЗМЕНИЛОСЬ В v9
 
-   ?fix=0 — потому что коды из памяти уже полные: адрес перехода
-   занимает в них две отдельные ячейки, и «журнальный» разворот
-   испортил бы программу.
+   Кнопка ◫ больше НЕ уводит со страницы. Раньше она делала
+   location.assign('program-map.html?code=…'), то есть выбрасывала
+   из калькулятора: вернуться можно было только ссылкой «← к
+   калькулятору», и всё, что человек успел набрать, приходилось
+   восстанавливать.
 
-   ГРАНИЦЫ ОТВЕТСТВЕННОСТИ (с v7)
+   Теперь ◫ раскрывает встроенную панель на вкладке «Код»:
+     MKMapPanel.open() → рамка разворачивается, вкладка переключается,
+     карта получает коды из памяти сообщением postMessage.
 
-   Этот слой шапкой НЕ занимается. В нём нет:
-     — <style> с размерами и формой кнопок;
-     — перестановки ▤ в правый угол;
-     — снятия отступов с соседних кнопок.
+   Старый путь остаётся запасным: если map-panel.js не загрузился
+   или не смог встать в разметку, кнопка ведёт себя как в v8 —
+   открывает отдельную страницу с кодами в адресе.
 
-   Порядком, размерами и формой кнопок владеют topbar.js (список
-   TOPBAR) и topbar.css (переменные --tb-h, --tb-ratio, --tb-r).
+   ЧТО БЫЛО В v8
 
-   Здесь остаётся ровно четыре дела:
-     1. создать кнопку ◫, если её ещё нет;
-     2. повесить обработчик открытия карты;
-     3. взять коды из памяти калькулятора;
-     4. попросить панель расставить всё по местам — ПОСЛЕ того как
-        кнопка уже стоит в разметке.
-
-   ЧТО ИЗМЕНИЛОСЬ В v8
-
-   Убран лишний вызов панели из makeButton(): раньше он срабатывал
-   ДО вставки ◫ в шапку, то есть панель раскладывала кнопки, не видя
-   новой, и раскладку приходилось повторять. Теперь порядок такой:
-   сначала insertBefore/appendChild, потом MKTopbar.apply(). Один
-   вызов вместо двух, и он всегда видит готовую разметку.
-
-   ЧТО БЫЛО В v3
-
-   Переход в том же окне (location.assign), а не через window.open:
-   на телефоне всплывающее окно глушится, и кнопка выглядела мёртвой.
-   Если память пуста — карта всё равно открывается, без кодов.
+   Слой перестал заниматься шапкой: размеры и порядок кнопок —
+   у topbar.js (список TOPBAR) и topbar.css (переменные --tb-h,
+   --tb-ratio, --tb-r). Здесь только: создать кнопку, повесить
+   обработчик, взять коды, попросить панель расставить всё
+   по местам ПОСЛЕ вставки кнопки в разметку.
 
    ЧТО БЕРЁТ ИЗ ПАМЯТИ
 
@@ -57,20 +45,24 @@
 
    ПОДКЛЮЧЕНИЕ:
 
-     <script src="map-button.js?v=8"></script>
+     <script src="map-panel.js?v=1"></script>
+     <script src="map-button.js?v=9"></script>
      <script src="topbar.js?v=2"></script>
 
-   topbar.js можно не указывать — слой подгрузит его сам.
+   map-panel.js должен идти ПЕРВЫМ: кнопка ищет MKMapPanel при
+   нажатии. Если тега нет — слой подгрузит map-panel.js сам,
+   так что порядок не критичен, но с тегом надёжнее.
    ========================================================= */
 (function (global) {
   'use strict';
 
-  var VERSION = 8;
+  var VERSION = 9;
   var PAGE = 'program-map.html';
   var NOP = 0x54;
   var BTN_ID = 'mapBtn';
   var ICON = '◫';
   var TOPBAR_SRC = 'topbar.js?v=2';
+  var PANEL_SRC = 'map-panel.js?v=1';
 
   function hex2(n) {
     var s = ((Number(n) | 0) & 255).toString(16).toUpperCase();
@@ -129,7 +121,16 @@
     return PAGE + '?code=' + encodeURIComponent(parts.join(' ')) + '&fix=0';
   }
 
-  function openMap() {
+  /* ── Встроенная панель ───────────────────────────────────────
+     Главный путь. Панель сама возьмёт коды из памяти, переключит
+     вкладку и раскроется — здесь только просьба «откройся». */
+  function openPanel() {
+    if (!global.MKMapPanel || typeof global.MKMapPanel.open !== 'function') return false;
+    try { return !!global.MKMapPanel.open(); } catch (e) { return false; }
+  }
+
+  /* ── Отдельная страница (запасной путь, как в v8) ──────────── */
+  function openPage() {
     var list = codes();
     var url;
 
@@ -146,6 +147,11 @@
     try { global.location.assign(url); return; } catch (e) {}
     try { global.location.href = url; return; } catch (e2) {}
     say('Не удалось открыть карту: ' + url);
+  }
+
+  function openMap() {
+    if (openPanel()) return;
+    openPage();
   }
 
   /* ── Связь с верхней панелью ─────────────────────────────────
@@ -171,6 +177,21 @@
     (document.head || document.documentElement).appendChild(s);
   }
 
+  /* ── Подгрузка панели карты ──────────────────────────────────
+     В index.html тег стоит, но если его когда-нибудь уберут или
+     файл не успеет загрузиться, кнопка не должна остаться без
+     панели. Догружаем тем же способом, что и topbar.js. */
+  function loadPanel() {
+    if (global.MKMapPanel) return;
+    if (typeof document === 'undefined') return;
+    if (document.getElementById('mapPanelJs')) return;
+
+    var s = document.createElement('script');
+    s.id = 'mapPanelJs';
+    s.src = PANEL_SRC;
+    (document.head || document.documentElement).appendChild(s);
+  }
+
   function makeButton(host) {
     var b = document.createElement('button');
     b.type = 'button';
@@ -178,7 +199,7 @@
     b.id = BTN_ID;
     b.setAttribute('data-mapbtn', '1');
     b.setAttribute('data-side', 'left');
-    b.title = 'Карта программы: схема, листинг и граф для чата';
+    b.title = 'Карта программы: схема, листинг и граф';
     b.textContent = ICON;
     b.addEventListener('click', function () {
       try { openMap(); } catch (e) { /* молча */ }
@@ -198,6 +219,8 @@
   function mount() {
     var host = document.querySelector('.top');
     if (!host) return false;
+
+    loadPanel();
 
     if (!document.getElementById(BTN_ID)) makeButton(host);
 
@@ -225,6 +248,8 @@
     codes: codes,
     buildUrl: buildUrl,
     open: openMap,
+    openPanel: openPanel,
+    openPage: openPage,
     mount: mount,
     topbar: askTopbar
   };
