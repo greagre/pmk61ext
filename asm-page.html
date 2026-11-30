@@ -66,20 +66,15 @@
   .gutter .ln{height:20px;white-space:pre}
   .gutter .ln.bad{color:var(--err);font-weight:700}
   #src{
-    flex:1 1 auto;min-height:38vh;border:0;outline:0;resize:vertical;
+    flex:1 1 auto;min-height:34vh;border:0;outline:0;resize:vertical;
     background:transparent;color:var(--ink);padding:10px 10px;
     font:14px/20px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
     white-space:pre;overflow:auto;tab-size:2;
   }
   #src[readonly]{cursor:default}
 
-  /* ---- панель кнопок вставки ---- */
-  .keys{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:10px}
-  .keys button{
-    padding:10px 4px;font:13px/1.2 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
-    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
-  }
-  .arrows{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:6px}
+  /* ---- стрелки ---- */
+  .arrows{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:8px}
   .arrows button{padding:10px 2px;font-size:15px}
   .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
   .acts button.wide{grid-column:1 / -1}
@@ -150,21 +145,6 @@
   <textarea id="src" spellcheck="false" autocapitalize="off" autocorrect="off" wrap="off" readonly placeholder="; здесь программа"></textarea>
 </div>
 
-<div class="keys" id="keys">
-  <button type="button" data-ins="X→П">X→П</button>
-  <button type="button" data-ins="П→X">П→X</button>
-  <button type="button" data-ins="F">F</button>
-  <button type="button" data-ins="K">K</button>
-  <button type="button" data-ins="БП">БП</button>
-  <button type="button" data-ins="F L0">F L0</button>
-  <button type="button" data-ins="С/П">С/П</button>
-  <button type="button" data-ins="В/О">В/О</button>
-  <button type="button" data-ins="ПРГ">ПРГ</button>
-  <button type="button" data-ins="Cx">Cx</button>
-  <button type="button" data-ins=":">метка:</button>
-  <button type="button" data-ins=".page ">.page</button>
-</div>
-
 <div class="arrows" id="arrows">
   <button type="button" data-move="left" title="влево">◀</button>
   <button type="button" data-move="right" title="вправо">▶</button>
@@ -193,11 +173,11 @@
 </div>
 
 <p class="hint">
-  Набирай кнопками клавиатуры МК-61 внизу: поле по умолчанию только для чтения,
-  поэтому системная клавиатура Android не выезжает. Слои «Осн», «F», «K»,
-  «Перех», «Регистры» переключаются кнопками сверху клавиатуры. Нужен ручной
-  ввод — включи «Правка текста» в шапке. Одна строка — одна команда,
-  метка отдельной строкой с двоеточием, комментарий после «;».
+  Всё набирается клавиатурой МК-61: поле только для чтения, поэтому системная
+  клавиатура Android не выезжает. Слои «Осн», «F», «K», «Перех», «АБВ», «ABC»
+  переключаются кнопками сверху клавиатуры. «⌫» удаляет знак, «пробел» и «⏎» —
+  в нижней строке. «F» и «K» в основном слое открывают свои слои, отдельной
+  команды «F» в ассемблере нет. Нужен ручной ввод — включи «Правка текста».
 </p>
 
 <script src="profiles.js?v=14"></script>
@@ -212,7 +192,7 @@
   var KEY_EDIT = 'pmk61ext/asm-page/edit';
   var MODEL    = 'mk-61-ext';
   var PAGES    = 4;
-  var VERSION  = 4;
+  var VERSION  = 5;
   var LINE_H   = 20;
 
   var ta = document.getElementById('src');
@@ -311,6 +291,18 @@
     syncScroll();
   }
 
+  /* общий хвост для всех вставок: сохранили, перерисовали, прокрутили */
+  function afterEdit(caret){
+    pos.start = caret;
+    pos.end = caret;
+    if (document.activeElement === ta){
+      try{ ta.setSelectionRange(caret, caret); }catch(e){}
+    }
+    store(KEY_TEXT, ta.value);
+    renderGutter();
+    scrollToCaret(caret);
+  }
+
   /* вставка без фокуса: поле не фокусируется, клавиатура не открывается */
   function insert(text){
     if (!text) return;
@@ -331,19 +323,39 @@
 
     var add = needBefore + text + needAfter;
     ta.value = before + add + after;
-
-    var caret = pos.start + add.length;
-    pos.start = caret;
-    pos.end = caret;
-
-    if (document.activeElement === ta){
-      try{ ta.setSelectionRange(caret, caret); }catch(e){}
-    }
-
-    store(KEY_TEXT, ta.value);
-    renderGutter();
-    syncScroll();
+    afterEdit(pos.start + add.length);
   }
+
+  /* вставка одного символа как есть — буквы, «;», пробелы внутри имён.
+     Никаких правил про новую строку и склейку: пользователь набирает
+     имя метки или комментарий, и текст должен лечь ровно так, как нажато. */
+  function insertPlain(ch){
+    if (ch === undefined || ch === null) return;
+    ch = String(ch);
+    if (!ch) return;
+    clampPos();
+
+    var v = ta.value;
+    ta.value = v.slice(0, pos.start) + ch + v.slice(pos.end);
+    afterEdit(pos.start + ch.length);
+  }
+
+  /* удалить знак: при выделении — всё выделенное, иначе символ слева */
+  function backspace(){
+    clampPos();
+    var v = ta.value;
+    if (pos.start === pos.end){
+      if (pos.start === 0) return;
+      ta.value = v.slice(0, pos.start - 1) + v.slice(pos.start);
+      afterEdit(pos.start - 1);
+    } else {
+      ta.value = v.slice(0, pos.start) + v.slice(pos.end);
+      afterEdit(pos.start);
+    }
+  }
+
+  function newline(){ insertPlain('\n'); }
+  function space(){ insertPlain(' '); }
 
   /* вставка ТОКЕНА языка ассемблера — то, чем пользуется клавиатура.
      Правила:
@@ -365,7 +377,7 @@
     var prevIsDigit = /[0-9·]$/.test(before);
     var add;
 
-    if (isDigit && prevIsDigit){
+    if (isDigit && prevIsDigit && pos.start === pos.end){
       add = tok;                                  /* 4 + 2 = 42 */
     } else if (!lineBefore.replace(/\s+/g, '')){
       add = tok;                                  /* строка пустая */
@@ -376,17 +388,7 @@
     }
 
     ta.value = before + add + after;
-    var caret = pos.start + add.length;
-    pos.start = caret;
-    pos.end = caret;
-
-    if (manual){
-      try{ ta.setSelectionRange(caret, caret); }catch(e){}
-    }
-
-    store(KEY_TEXT, ta.value);
-    renderGutter();
-    scrollToCaret(caret);
+    afterEdit(pos.start + add.length);
   }
 
   function move(kind){
@@ -529,10 +531,13 @@
 
   /* ---------- копирование ---------- */
 
+  var flashTimer = null;
+
   function flash(msg){
     var old = out.innerHTML;
     out.innerHTML = '<span class="ok">' + esc(msg) + '</span>';
-    setTimeout(function(){
+    if (flashTimer) clearTimeout(flashTimer);
+    flashTimer = setTimeout(function(){
       if (out.innerHTML.indexOf(esc(msg)) !== -1) out.innerHTML = old;
     }, 2200);
   }
@@ -660,7 +665,7 @@
     setEdit(ta.readOnly);
   });
 
-  /* ---------- нажатия панели ---------- */
+  /* ---------- нажатия ---------- */
 
   /* pointerdown приходит ДО перевода фокуса, поэтому поле не теряет фокус,
      клавиатура не открывается и не закрывается, страница не прыгает. */
@@ -675,10 +680,6 @@
       fn(b, ev);
     }, { passive: false });
   }
-
-  press(document.getElementById('keys'), 'button[data-ins]', function(b){
-    insert(b.getAttribute('data-ins'));
-  });
 
   press(document.getElementById('arrows'), 'button[data-move]', function(b){
     move(b.getAttribute('data-move'));
@@ -765,6 +766,10 @@
     format: formatText,
     insert: insert,
     insertToken: insertToken,
+    insertPlain: insertPlain,
+    backspace: backspace,
+    newline: newline,
+    space: space,
     caret: function(){ return pos.start; },
     hasFocus: function(){ return document.activeElement === ta; },
     isEdit: function(){ return !ta.readOnly; },
@@ -772,6 +777,6 @@
   };
 })();
 </script>
-<script src="key61.js?v=1"></script>
+<script src="key61.js?v=2"></script>
 </body>
 </html>
