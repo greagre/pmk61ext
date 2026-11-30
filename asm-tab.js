@@ -1,5 +1,5 @@
 /* =========================================================
-   pmk61ext / asm-tab.js  (v1, 30.11.2026)
+   pmk61ext / asm-tab.js  (v2, 30.11.2026)
 
    ОТДЕЛЬНАЯ ВКЛАДКА «РЕДАКТОР»
 
@@ -20,6 +20,14 @@
      «← из ассемблера» текст из поля панели «Ассемблер» грузится сюда
                       на правку.
 
+   ЧТО ДОБАВЛЕНО В v2
+
+     • кнопка «⛶ на весь экран» в шапке вкладки; она же реагирует на ⛶
+       внутри страницы редактора (сообщение asm-fs) — редактор можно
+       развернуть на весь экран и свернуть обратно;
+     • страница грузится с номером версии (&v=13), чтобы браузер не отдал
+       из кэша прошлую сборку страницы редактора.
+
    ПОЧЕМУ СВОЙ ОБРАБОТЧИК КЛИКА
 
    ui.js знает только четыре вкладки: TABS = [num, regs, code, log],
@@ -31,7 +39,7 @@
 
    ПОДКЛЮЧЕНИЕ (index.html):
 
-     <script src="asm-tab.js?v=1"></script>
+     <script src="asm-tab.js?v=2"></script>
      <script src="asm-button.js?v=3"></script>
      <script src="topbar.js?v=3"></script>
 
@@ -40,12 +48,15 @@
 (function (global) {
   'use strict';
 
-  var VERSION = 1;
+  var VERSION = 2;
   var PAGE = 'asm-page.html';
+  var PAGE_V = 13;
   var TAB = 'editor';
   var PANE_ID = 'tabEditor';
   var FRAME_ID = 'asmTabFrame';
   var TAB_KEY = 'pmk61/tab';
+
+  var full = false;
 
   function say(msg) {
     if (global.MKUI && typeof global.MKUI.hint === 'function') {
@@ -83,6 +94,16 @@
       '.mk-ed-body{height:68vh;min-height:260px;border:1px solid var(--line);border-radius:10px;',
         'overflow:hidden;background:var(--panel)}',
       '.mk-ed-body iframe{display:block;width:100%;height:100%;border:0;background:transparent}',
+
+      /* ---- полный экран ----
+         Вкладка вынимается из потока и накрывает весь экран. */
+      '#' + PANE_ID + '.mk-ed-full{position:fixed!important;inset:0;z-index:9000;',
+        'display:flex!important;flex-direction:column;background:var(--bg);',
+        'padding:6px 6px calc(6px + env(safe-area-inset-bottom));',
+        'overflow:auto;-webkit-overflow-scrolling:touch}',
+      '#' + PANE_ID + '.mk-ed-full .mk-ed{flex:1 1 auto;min-height:0}',
+      '#' + PANE_ID + '.mk-ed-full .mk-ed-body{flex:1 1 auto;height:auto;min-height:0}',
+      'body.mk-ed-lock{overflow:hidden}',
 
       '@media (max-height:640px){.mk-ed-body{height:60vh}}'
     ].join('');
@@ -151,6 +172,16 @@
     var text = getText();
     if (!text.trim()) { say('Поле редактора пустое — наберите программу.'); return false; }
 
+    var f = asmField();
+    var busy = f && String(f.value || '').trim() && String(f.value) !== text;
+    if (busy) {
+      var ok = global.confirm(
+        'В панели «Ассемблер» уже есть текст.\n\n' +
+        'Заменить его текстом из редактора?'
+      );
+      if (!ok) { say('Передача отменена — текст в панели оставлен как был.'); return false; }
+    }
+
     if (global.MKAsmEditor && typeof global.MKAsmEditor.loadAsmToEditor === 'function') {
       try {
         global.MKAsmEditor.loadAsmToEditor('из редактора', text);
@@ -160,7 +191,6 @@
       } catch (e) { /* ниже запасной путь */ }
     }
 
-    var f = asmField();
     if (!f) { say('Панель «Ассемблер» не найдена — открой вкладку «Код».'); return false; }
     f.value = text;
     try { f.dispatchEvent(new Event('input', { bubbles: true })); } catch (e) {}
@@ -179,6 +209,15 @@
 
     var text = String(f.value || '');
     if (!text.trim()) { say('В панели «Ассемблер» поле пустое — грузить нечего.'); return false; }
+
+    var cur = getText();
+    if (cur.replace(/\s+/g, '') && cur !== text) {
+      var ok = global.confirm(
+        'В редакторе уже есть текст.\n\n' +
+        'Заменить его текстом из панели «Ассемблер»?'
+      );
+      if (!ok) { say('Загрузка отменена — текст редактора оставлен как был.'); return false; }
+    }
 
     if (!setText(text)) { say('Редактор не загрузился — обнови страницу.'); return false; }
 
@@ -208,12 +247,13 @@
 
   /* ---------- сама панель вкладки ---------- */
 
-  function mkTool(text, title, fn) {
+  function mkTool(text, title, fn, attr) {
     var b = document.createElement('button');
     b.type = 'button';
     b.textContent = text;
     b.title = title;
     b.setAttribute('aria-label', title);
+    if (attr) b.setAttribute(attr, '1');
     b.addEventListener('click', function (e) {
       e.preventDefault();
       e.stopPropagation();
@@ -249,6 +289,8 @@
       'Передать текст в панель «Ассемблер» на вкладке «Код» (память не меняется)', toAsm));
     tools.appendChild(mkTool('← из ассемблера',
       'Взять текст из панели «Ассемблер» и загрузить сюда на правку', fromAsm));
+    tools.appendChild(mkTool('⛶ на весь экран',
+      'Развернуть редактор на весь экран или вернуть во вкладку', toggleFull, 'data-mk-fs'));
     head.appendChild(tools);
 
     box.appendChild(head);
@@ -259,7 +301,7 @@
     var fr = document.createElement('iframe');
     fr.id = FRAME_ID;
     fr.title = 'Редактор ассемблера';
-    fr.setAttribute('src', PAGE + '?embed=1');
+    fr.setAttribute('src', PAGE + '?embed=1&v=' + PAGE_V);
     body.appendChild(fr);
 
     box.appendChild(body);
@@ -268,6 +310,43 @@
     code.parentNode.insertBefore(pane, code.nextSibling);
     return true;
   }
+
+  /* ---------- полный экран ---------- */
+
+  function applyFull() {
+    var pane = document.getElementById(PANE_ID);
+    if (!pane) return;
+
+    pane.classList.toggle('mk-ed-full', full);
+    document.body.classList.toggle('mk-ed-lock', full);
+
+    var b = pane.querySelector('[data-mk-fs]');
+    if (b) {
+      b.textContent = full ? '⤢ во вкладку' : '⛶ на весь экран';
+      b.title = full ? 'Вернуть редактор во вкладку' : 'Развернуть редактор на весь экран';
+    }
+
+    say(full ? 'Редактор развёрнут на весь экран' : 'Редактор вернулся во вкладку');
+  }
+
+  function toggleFull() {
+    full = !full;
+    applyFull();
+    return full;
+  }
+
+  function setFull(on) {
+    full = !!on;
+    applyFull();
+    return full;
+  }
+
+  /* страница редактора просит развернуть — своим сообщением asm-fs */
+  global.addEventListener('message', function (e) {
+    var d = e && e.data;
+    if (!d || typeof d !== 'object') return;
+    if (d.type === 'asm-fs') toggleFull();
+  });
 
   /* ---------- показ вкладки ---------- */
 
@@ -318,6 +397,7 @@
       if (!b || b.getAttribute('data-tab') !== TAB) return;
       e.preventDefault();
       e.stopPropagation();
+      full = false;
       show();
     }, true);
   }
@@ -335,13 +415,18 @@
   global.MKAsmTab = {
     version: VERSION,
     page: PAGE,
+    pageVersion: PAGE_V,
     tab: TAB,
     show: show,
     getText: getText,
     setText: setText,
     toAsm: toAsm,
     fromAsm: fromAsm,
-    field: asmField
+    field: asmField,
+    toggleFull: toggleFull,
+    setFull: setFull,
+    isFull: function () { return full; },
+    frame: frame
   };
 
   if (typeof document !== 'undefined') {
