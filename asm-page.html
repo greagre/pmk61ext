@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<title>pmk61 · редактор ассемблера</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         margin: 0; padding: 12px; background: #f6f7f9; color: #1c1f24; }
+  h1 { font-size: 18px; margin: 2px 0 6px; }
+  .lead { font-size: 13px; color: #5b6270; line-height: 1.45; margin-bottom: 12px; }
+  .card { background: #fff; border: 1px solid #e2e5ea; border-radius: 12px;
+          padding: 10px; margin-bottom: 12px; }
+  .lb { font-size: 12px; color: #5b6270; display: block; margin-bottom: 5px; font-weight: 600; }
+  textarea { width: 100%; min-height: 180px; font-family: ui-monospace, Menlo, Consolas, monospace;
+             font-size: 14px; line-height: 1.55; padding: 9px; border: 1px solid #cfd4dc;
+             border-radius: 9px; resize: vertical; background: #fbfcfd; color: #1c1f24;
+             tab-size: 2; }
+  textarea:focus { outline: 2px solid #2f6fed; outline-offset: -1px; }
+
+  /* Кнопки вставки. Крупные: палец на телефоне должен попадать
+     без прицеливания. Переносятся по строкам сами. */
+  .keys { display: flex; flex-wrap: wrap; gap: 6px; margin: 9px 0 4px; }
+  .keys button { font: 600 13px/1 ui-monospace, Menlo, Consolas, monospace;
+                 padding: 9px 10px; min-width: 44px; border: 1px solid #cfd4dc;
+                 border-radius: 9px; background: #fff; color: #1c1f24;
+                 cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .keys button:active { background: #e7ecf7; border-color: #2f6fed; }
+  .keys .sep { flex: 0 0 100%; height: 0; }
+
+  .btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .btn2 { font-size: 13px; padding: 9px 12px; border-radius: 9px; border: 1px solid #cfd4dc;
+          background: #fff; color: #1c1f24; cursor: pointer; font-weight: 600; }
+  .btn2.primary { background: #2f6fed; border-color: #2f6fed; color: #fff; }
+  .btn2.green { background: #1d8f52; border-color: #1d8f52; color: #fff; }
+
+  .state { font-size: 12.5px; padding: 8px 10px; border-radius: 9px; background: #eef2fb;
+           color: #24468f; margin-top: 10px; line-height: 1.4; font-weight: 600; }
+
+  .codes { font: 13px/1.6 ui-monospace, Menlo, Consolas, monospace; padding: 9px 11px;
+           border-radius: 9px; background: #f2f4f7; color: #1c1f24;
+           word-break: break-word; min-height: 40px; }
+  .codes .pg { display: block; margin-top: 6px; color: #6b7280; font-size: 12px; }
+
+  .errs { margin: 0; padding: 0; list-style: none; }
+  .errs li { font-size: 12.5px; padding: 7px 10px; border-radius: 8px;
+             background: #fdeaea; color: #a92a2a; margin-top: 6px; line-height: 1.4; }
+  .okbox { font-size: 12.5px; padding: 8px 10px; border-radius: 9px; background: #eaf6ee;
+           color: #1d6b3f; margin-top: 6px; line-height: 1.4; }
+
+  .hint { font-size: 12px; color: #6b7280; margin: 8px 0 0; line-height: 1.45; }
+  .hint code { background: #eceff3; padding: 1px 4px; border-radius: 4px; }
+  .back { display: inline-block; font-size: 13px; color: #2f6fed; text-decoration: none;
+          margin-bottom: 8px; font-weight: 600; }
+  .foot { font-size: 12px; color: #8a909c; line-height: 1.5; margin-top: 8px; }
+  .ver { color: #5b6270; font-weight: 600; }
+
+  /* Режим встраивания: страница живёт в рамке внутри калькулятора,
+     поэтому всё «страничное» — ссылка назад, заголовок, вступление,
+     подвал — убирается. Тот же приём, что у program-map.html. */
+  body.embed { padding: 6px; background: transparent; }
+  body.embed .back, body.embed h1, body.embed .lead, body.embed .foot { display: none; }
+  body.embed .card { margin-bottom: 8px; padding: 8px; }
+  body.embed textarea { min-height: 150px; font-size: 13px; }
+</style>
+</head>
+<body>
+
+<a class="back" href="index.html">← к калькулятору</a>
+
+<h1>Редактор ассемблера</h1>
+<div class="lead">
+  Полноценный редактор: поле текста, кнопки вставки команд, сборка и готовые коды.
+  Собирает тот же <code>asm61.js</code>, что и в калькуляторе, поэтому результат
+  совпадает с панелью на вкладке «Код». Кнопки вставляют команду туда, где стоит курсор.
+</div>
+
+<div class="card">
+  <label class="lb">Текст программы</label>
+  <textarea id="src" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+
+  <div class="keys" id="keys"></div>
+
+  <div class="btns">
+    <button class="btn2 primary" id="bBuild">Собрать</button>
+    <button class="btn2" id="bCheck">Проверить сборку</button>
+    <button class="btn2 green" id="bCopy">Скопировать коды</button>
+    <button class="btn2" id="bClear">Очистить текст</button>
+  </div>
+
+  <div class="state" id="state">Проверю текст и покажу, сколько ячеек займёт программа.</div>
+</div>
+
+<div class="card">
+  <label class="lb">Коды программы</label>
+  <div class="codes" id="codes">—</div>
+  <ul class="errs" id="errs"></ul>
+  <div class="hint">
+    Одна строка — одна команда. Число можно слитно: <code>42</code>.
+    Страница: <code>.page 1</code>. Метка: <code>имя:</code>.
+    Адрес: <code>05</code>, <code>100</code>. Комментарий: <code>;</code> или <code>#</code>.
+  </div>
+</div>
+
+<div class="foot">
+  Версия страницы: <span class="ver">1</span> ·
+  ассемблер: <span class="ver" id="aver">загружаю…</span> ·
+  ячеек в странице: <span class="ver" id="plen">—</span>
+</div>
+
+<script src="profiles.js?v=14"></script>
+<script src="asm61.js?v=5"></script>
+<script>
+(function () {
+  'use strict';
+
+  var PAGE_SIZE = 105;   /* как PROG_LEN у ядра */
+  var PAGES = 4;         /* как у ext61: 420 ячеек */
+  var TEXT_KEY = 'pmk61ext/asmpagesrc';
+
+  var src = document.getElementById('src');
+  var codes = document.getElementById('codes');
+  var errs = document.getElementById('errs');
+  var state = document.getElementById('state');
+
+  /* ---------- стартовый текст ---------- */
+
+  var DEFAULT_SRC = [
+    '; 7! — пример, который собирается и считается',
+    '; ожидается X = 5040 после С/П',
+    '7',
+    'X→П 0',
+    '1',
+    'X→П 1',
+    'loop:',
+    'П→X 1',
+    'П→X 0',
+    '×',
+    'X→П 1',
+    'F L0 loop',
+    'П→X 1',
+    'С/П'
+  ].join('\n');
+
+  try {
+    var saved = localStorage.getItem(TEXT_KEY);
+    src.value = (saved === null || saved === '') ? DEFAULT_SRC : saved;
+  } catch (e) {
+    src.value = DEFAULT_SRC;
+  }
+
+  /* ---------- кнопки вставки ----------
+     Каждая кнопка несёт готовый текст. Пробел в конце — чтобы следующее
+     слово не прилипло: «X→П 0» набирается как кнопка + цифра. */
+  var KEYS = [
+    { t: 'X→П', ins: 'X→П ' },
+    { t: 'П→X', ins: 'П→X ' },
+    { t: 'F',   ins: 'F ' },
+    { t: 'K',   ins: 'K ' },
+    { t: 'БП',  ins: 'БП ' },
+    { t: 'F L0', ins: 'F L0 ' },
+    { t: 'С/П', ins: 'С/П' },
+    { t: 'В/О', ins: 'В/О' },
+    { t: 'ПРГ', ins: 'ПРГ' },
+    { t: 'Cx',  ins: 'Cx' },
+    { t: ':',   ins: ':' },
+    { t: '.page', ins: '.page ' }
+  ];
+
+  var keysBox = document.getElementById('keys');
+
+  /* Вставка в позицию курсора. execCommand не используем: он устарел
+     и на части движков портит историю отмены. setRangeText работает
+     и не сбрасывает выделение у остального текста. */
+  function insert(text) {
+    var start = src.selectionStart;
+    var end = src.selectionEnd;
+    var v = src.value;
+
+    /* Пробел перед командой, если курсор стоит сразу после буквы
+       или цифры: иначе «7» + «X→П » дадут «7X→П». */
+    var before = start > 0 ? v.charAt(start - 1) : '';
+    var lead = (before && !/\s/.test(before) && !/^\s*$/.test(text.charAt(0))) ? ' ' : '';
+
+    var add = lead + text;
+    src.value = v.slice(0, start) + add + v.slice(end);
+    var pos = start + add.length;
+
+    src.focus();
+    src.setSelectionRange(pos, pos);
+    remember();
+  }
+
+  KEYS.forEach(function (k) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = k.t;
+    b.title = 'Вставить: ' + k.ins.trim();
+    b.addEventListener('click', function (e) {
+      e.preventDefault();
+      insert(k.ins);
+    });
+    keysBox.appendChild(b);
+  });
+
+  /* ---------- стрелки: перенос курсора ---------- */
+  var arrows = document.createElement('div');
+  arrows.className = 'keys';
+  arrows.style.marginTop = '0';
+  [
+    { t: '←', move: 'left' },
+    { t: '→', move: 'right' },
+    { t: '↑', move: 'lineStart' },
+    { t: '↓', move: 'lineEnd' }
+  ].forEach(function (a) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = a.t;
+    b.title = 'Двигает курсор, а не текст';
+    b.addEventListener('click', function (e) {
+      e.preventDefault();
+      var p = src.selectionStart;
+      var v = src.value;
+      var np = p;
+
+      if (a.move === 'left') {
+        np = Math.max(0, p - 1);
+      } else if (a.move === 'right') {
+        np = Math.min(v.length, p + 1);
+      } else if (a.move === 'lineStart') {
+        var s = v.lastIndexOf('\n', p - 1);
+        np = (s < 0) ? 0 : s + 1;
+      } else {
+        var e2 = v.indexOf('\n', p);
+        np = (e2 < 0) ? v.length : e2;
+      }
+
+      src.focus();
+      src.setSelectionRange(np, np);
+      scrollToCaret();
+    });
+    arrows.appendChild(b);
+  });
+  keysBox.parentNode.insertBefore(arrows, keysBox.nextSibling);
+
+  /* Прокрутка поля к курсору: на телефоне без этого курсор уезжает
+     за нижний край, и вставка выглядит «пропавшей». */
+  function scrollToCaret() {
+    var v = src.value;
+    var p = src.selectionStart;
+    var line = v.slice(0, p).split('\n').length;
+    var lh = parseFloat(getComputedStyle(src).lineHeight) || 20;
+    var want = (line - 3) * lh;
+    if (want > 0) src.scrollTop = want;
+  }
+
+  /* ---------- сборка ---------- */
+
+  function hex(list) {
+    var out = [];
+    for (var i = 0; i < list.length; i++) {
+      var s = ((Number(list[i]) | 0) & 255).toString(16).toUpperCase();
+      out.push(s.length < 2 ? '0' + s : s);
+    }
+    return out;
+  }
+
+  function showErrors(list) {
+    errs.innerHTML = '';
+    if (!list || !list.length) return;
+    for (var i = 0; i < list.length; i++) {
+      var li = document.createElement('li');
+      li.textContent = list[i];
+      errs.appendChild(li);
+    }
+  }
+
+  function build(silent) {
+    var asm = (typeof window.MKAsm !== 'undefined') ? window.MKAsm : null;
+    if (!asm || typeof asm.assemble !== 'function') {
+      state.textContent = 'Ассемблер не загрузился. Проверь, что рядом лежит asm61.js.';
+      codes.textContent = '—';
+      return null;
+    }
+
+    var r = asm.assemble(src.value, { pageSize: PAGE_SIZE, pages: PAGES });
+    showErrors(r.errors);
+
+    if (!r.ok) {
+      codes.textContent = '—';
+      state.textContent = 'Не собралось: ' + (r.errors && r.errors.length
+        ? r.errors.length + ' ' + plural(r.errors.length, 'ошибка', 'ошибки', 'ошибок')
+        : 'ошибка без описания');
+      return null;
+    }
+
+    /* Коды: по 10 в строке, страницы подписаны — так же, как в панели
+       калькулятора, чтобы глазами сверить было легко. */
+    var parts = [];
+    var list = hex(r.cells || []);
+    for (var i = 0; i < list.length; i += 10) {
+      parts.push(list.slice(i, i + 10).join(' '));
+    }
+    codes.textContent = parts.join('\n') || '—';
+
+    var pagesUsed = 1;
+    if (r.cells && r.cells.length) {
+      pagesUsed = Math.floor((r.cells.length - 1) / PAGE_SIZE) + 1;
+    }
+
+    state.textContent = 'Собралось: ' + (r.count || 0) + ' ' +
+      plural(r.count || 0, 'ячейка', 'ячейки', 'ячеек') +
+      ' · страниц задействовано ' + pagesUsed + ' из ' + PAGES;
+
+    if (!silent) {
+      try { localStorage.setItem(TEXT_KEY, src.value); } catch (e) {}
+    }
+    return r;
+  }
+
+  function plural(n, one, few, many) {
+    var a = Math.abs(n) % 100;
+    var b = a % 10;
+    if (a > 10 && a < 20) return many;
+    if (b > 1 && b < 5) return few;
+    if (b === 1) return one;
+    return many;
+  }
+
+  /* ---------- кнопки ---------- */
+
+  var timer = null;
+
+  function remember() {
+    try { localStorage.setItem(TEXT_KEY, src.value); } catch (e) {}
+  }
+
+  /* Пересборка с задержкой: на каждом нажатии клавиши собирать весь
+     текст незачем, но и ждать кнопки не нужно — человек должен видеть
+     «занято N ячеек» сразу после правки. */
+  src.addEventListener('input', function () {
+    if (timer) clearTimeout(timer);
+    state.textContent = 'Текст изменён — пересобираю…';
+    errs.innerHTML = '';
+    timer = setTimeout(function () {
+      build(true);
+      remember();
+    }, 450);
+  });
+
+  document.getElementById('bBuild').addEventListener('click', function () {
+    var r = build(false);
+    if (r && r.ok) scrollToCaret();
+  });
+
+  document.getElementById('bCheck').addEventListener('click', function () {
+    build(false);
+  });
+
+  document.getElementById('bCopy').addEventListener('click', function () {
+    var r = build(false);
+    if (!r || !r.ok) {
+      state.textContent = 'Сначала исправь ошибки — копировать нечего.';
+      return;
+    }
+    var text = hex(r.cells || []).join(' ');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () {
+        state.textContent = 'Коды скопированы: ' + text;
+      }, function () {
+        state.textContent = 'Браузер не дал скопировать. Коды: ' + text;
+      });
+    } else {
+      state.textContent = 'Буфер недоступен. Коды: ' + text;
+    }
+  });
+
+  document.getElementById('bClear').addEventListener('click', function () {
+    src.value = '';
+    remember();
+    codes.textContent = '—';
+    errs.innerHTML = '';
+    state.textContent = 'Поле очищено. Память калькулятора не тронута.';
+    src.focus();
+  });
+
+  /* ---------- запуск ---------- */
+
+  if (typeof window.MKAsm !== 'undefined') {
+    document.getElementById('aver').textContent = 'v' + (window.MKAsm.version || '?');
+  } else {
+    document.getElementById('aver').textContent = 'не загрузился';
+  }
+  document.getElementById('plen').textContent = PAGE_SIZE + ' × ' + PAGES + ' = ' + (PAGE_SIZE * PAGES);
+
+  /* Режим рамки: ?embed=1 — прячем страничное оформление. */
+  try {
+    if (location.search.indexOf('embed=1') >= 0) document.body.classList.add('embed');
+  } catch (e) {}
+
+  build(false);
+})();
+</script>
+</body>
+</html>
