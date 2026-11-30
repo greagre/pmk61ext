@@ -1,5 +1,5 @@
 /* =========================================================
-   pmk61ext / asm-tab-examples.js  (v1, 01.12.2026)
+   pmk61ext / asm-tab-examples.js  (v2, 01.12.2026)
 
    ПРИМЕРЫ В СПИСКЕ ВКЛАДКИ «РЕДАКТОР»
 
@@ -24,18 +24,32 @@
      — свой текст —
      [Хранилище]  сохранённые программы
 
-   ПОЧЕМУ ОБЁРНУТ fillLibrary
+   ЧТО БЫЛО СЛОМАНО В v1 (исправлено в v2)
 
-   fillLibrary() перерисовывает select через innerHTML = '' — любая
-   группа, добавленная один раз, исчезла бы при следующем открытии
-   вкладки. Поэтому функция обёрнута: после каждой перерисовки
-   группа примеров добавляется заново.
+   В v1 группа вставлялась один раз при загрузке страницы и при вызове
+   MKAsmTab.fillLibrary. Но fillLibrary в asm-tab.js вызывается ещё
+   и по событию focus самого списка, и из show(). Внутренние вызовы
+   идут через локальную функцию, а не через window.MKAsmTab, поэтому
+   обёртка на них не действовала: fillLibrary делал innerHTML = ''
+   и стирал группу. То есть человек открывал список — и примеров там
+   уже не было.
+
+   В v2 группа восстанавливается СРАЗУ после любой перерисовки:
+
+     • MutationObserver на самом select следит за childList: любая
+       замена содержимого — сигнал поставить группу заново;
+     • focusin и pointerdown на документе (в фазе захвата) добавляют
+       группу ДО того, как человек увидит открытый список;
+     • ensure() каждую проверку начинается с вопроса «группа уже есть?»
+       — если есть, ничего не трогает. Это же защищает от зацикливания:
+       наша вставка сама вызывает observer, но вторая проверка уже
+       видит группу и молчит.
 
    ПОЧЕМУ change ЛОВИТСЯ В ФАЗЕ ЗАХВАТА
 
-   У самого select в asm-tab.js есть свой обработчик change, который
-   ищет выбранный id в библиотеке. Для значения «ex:fact» он ничего
-   не найдёт и сказал бы «запись не нашлась». Захват на document
+   У самого select в asm-tab.js есть обработчик change, который ищет
+   выбранный id в библиотеке. Для значения «ex:fact» он ничего не
+   найдёт и сказал бы «запись не нашлась». Захват на document
    срабатывает раньше и останавливает распространение, так что
    обработчик библиотеки пример не видит.
 
@@ -48,9 +62,12 @@
 (function (global) {
   'use strict';
 
-  var VERSION = 1;
+  var VERSION = 2;
   var MARK = 'ex:';
   var GROUP = 'Примеры';
+
+  var obs = null;
+  var watched = null;
 
   function examples() {
     var ed = global.MKAsmEditor;
@@ -82,13 +99,13 @@
   }
 
   /* Группа примеров ставится первой — перед «— свой текст —»,
-     как в панели ассемблера примеры стоят выше пустого пункта. */
-  function enrich() {
+     как в панели ассемблера примеры стоят выше пустого пункта.
+     Если группа уже на месте, ничего не делаем: эта проверка
+     и защищает от бесконечной перерисовки. */
+  function ensure() {
     var p = picker();
     if (!p) return false;
-
-    var old = p.querySelector('optgroup[data-mk-ex]');
-    if (old && old.parentNode) old.parentNode.removeChild(old);
+    if (p.querySelector('optgroup[data-mk-ex]')) return true;
 
     var list = examples();
     if (!list.length) return false;
@@ -107,20 +124,27 @@
       g.appendChild(op);
     }
 
+    if (!g.children.length) return false;
+
     p.insertBefore(g, p.firstChild);
     return true;
   }
 
-  function wrapFill() {
-    var t = global.MKAsmTab;
-    if (!t || typeof t.fillLibrary !== 'function' || t.fillLibrary.__mkEx) return false;
-    var orig = t.fillLibrary;
-    t.fillLibrary = function () {
-      var res = orig.apply(this, arguments);
-      enrich();
-      return res;
-    };
-    t.fillLibrary.__mkEx = true;
+  /* Слежка за содержимым списка: fillLibrary стирает его через
+     innerHTML = '', и группа исчезает. Ловим это и сразу возвращаем. */
+  function watch() {
+    var p = picker();
+    if (!p) return false;
+    if (watched === p && obs) return true;
+
+    if (obs) { try { obs.disconnect(); } catch (e) {} obs = null; }
+
+    if (typeof global.MutationObserver === 'function') {
+      obs = new global.MutationObserver(function () { ensure(); });
+      try { obs.observe(p, { childList: true }); } catch (e) { obs = null; }
+    }
+
+    watched = p;
     return true;
   }
 
@@ -179,30 +203,48 @@
     });
   }
 
+  /* Перед открытием списка: focus/тап успевают перерисовать содержимое,
+     поэтому группу ставим следом, нулевым таймером — после обработчика
+     focus, но до того, как список покажется человеку. */
+  function onTouch(e) {
+    var t = e.target;
+    if (!t || t.tagName !== 'SELECT' || !t.classList) return;
+    if (!t.classList.contains('mk-ed-sel')) return;
+    global.setTimeout(function () { watch(); ensure(); }, 0);
+  }
+
   /* Вкладку могли открыть раньше, чем загрузился этот файл,
      поэтому список дозаполняется и по клику на вкладку, и таймером. */
   function auto() {
-    wrapFill();
-    enrich();
+    ensure();
+    watch();
+
     document.addEventListener('change', onChange, true);
+    document.addEventListener('focusin', onTouch, true);
+    document.addEventListener('pointerdown', onTouch, true);
 
     document.addEventListener('click', function (e) {
       var b = e.target && e.target.closest ? e.target.closest('#tabs button[data-tab="editor"]') : null;
-      if (b) setTimeout(enrich, 300);
+      if (b) global.setTimeout(function () { watch(); ensure(); }, 300);
     }, true);
 
     var tries = 0;
-    var t = setInterval(function () {
+    var t = global.setInterval(function () {
       var p = picker();
-      if (p && p.querySelector('optgroup[data-mk-ex]')) { clearInterval(t); return; }
-      enrich();
-      if (++tries > 40) clearInterval(t);
-    }, 500);
+      if (p) {
+        watch();
+        ensure();
+        if (p.querySelector('optgroup[data-mk-ex]')) { clearInterval(t); return; }
+      }
+      if (++tries > 60) clearInterval(t);
+    }, 400);
   }
 
   global.MKAsmTabExamples = {
     version: VERSION,
-    enrich: enrich,
+    ensure: ensure,
+    enrich: ensure,
+    watch: watch,
     examples: examples,
     find: findEx
   };
