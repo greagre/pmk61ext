@@ -1,93 +1,56 @@
 /* =========================================================
-   pmk61ext / asm-tab.js  (v8, 30.11.2026)
+   pmk61ext / asm-tab.js  (v9, 30.11.2026)
 
    ОТДЕЛЬНАЯ ВКЛАДКА «РЕДАКТОР»
 
-   Это НЕ панель внутри вкладки «Код» и не замена панели «Ассемблер».
-   Это пятая вкладка того же ряда, где «Числа · Регистры · Код · Журнал»:
-
        Числа | Регистры | Код | Журнал | Редактор
 
-   Внутри вкладки — iframe со страницей asm-page.html: поле с нумерацией
-   строк, клавиатура key61.js и справочник.
+   Внутри — iframe со страницей asm-page.html: поле с нумерацией строк
+   и клавиатура key61.js.
+
+   ЧТО ИЗМЕНЕНО В v9
+
+     ШАПКА КАК У ПАНЕЛИ «АССЕМБЛЕР» — ОДИН РЯД КНОПОК, БЕЗ РАЗБРОСА.
+
+     До v9 кнопки жили в двух местах: внутри страницы над полем
+     («Вставить», «Правка текста») и под полем («Скопировать программу»,
+     «Очистить»), плюс отдельный ряд в шапке вкладки. Размеры у всех были
+     разные, и на телефоне это выглядело как три разных набора.
+
+     Теперь так, как на вкладке «Код» у панели ассемблера:
+
+       ▾  РЕДАКТОР     → в ассемблер  ← из ассемблера
+                       Вставить  Правка  Копировать  Очистить  ⛶
+
+     • слева треугольник сворачивания и название — ровно как у панелей
+       «Ассемблер» и «Коды и нажатия», которые даёт collapse.js;
+     • все действия в одном ряду, одинаковая высота 32 px, один радиус,
+       один шрифт;
+     • внутри страницы кнопки больше не рисуются (скрыты) — над полем
+       и под полем ничего нет, только поле и клавиатура;
+     • ⛶ на весь экран одна, в этом же ряду;
+     • «Копировать» — та же кнопка, что «Скопировать программу» в панели
+       ассемблера, только теперь в шапке вкладки.
 
    СВЯЗЬ С ПАНЕЛЬЮ «АССЕМБЛЕР» (вкладка «Код»)
 
      «→ в ассемблер»  текст уходит в поле панели «Ассемблер».
                       Память калькулятора НЕ меняется: коды кладёт
-                      только кнопка «Собрать и загрузить» той панели.
-     «← из ассемблера» текст из поля панели «Ассемблер» грузится сюда
-                      на правку.
+                      только «Собрать и загрузить» той панели.
+     «← из ассемблера» текст из панели грузится сюда на правку.
 
-   ЧТО СДЕЛАНО В v8
+   ЧТО БЫЛО РАНЬШЕ (кратко)
 
-     ГЛАВНОЕ: СИСТЕМНОЕ ОКНО УБРАНО В САМОЙ СТРАНИЦЕ.
+     v8  своё окно вместо системного confirm убрано в самой странице
+         (asm-page.html v14), перехваты оставлены страховкой.
+     v7  своё окно для кнопок шапки.
+     v6  своё подтверждение у «Очистить».
+     v5  клавиатура Android под контролем кнопки «Правка».
+     v4  убраны лишние кнопки страницы.
+     v3  справка убрана под «Как набирать».
+     v2  полный экран, номер версии страницы в адресе.
 
-     В v7 своё окно было только у кнопок в шапке вкладки. А кнопка
-     «Очистить» живёт внутри страницы редактора, и её window.confirm
-     показывался как диалог Android «Подтвердите действие на сайте
-     https://greagre.github.io» с чекбоксом «Запретить диалоговые окна» —
-     перехватить его снаружи нельзя.
-
-     Поэтому asm-page.html переписана (v14): внутри страницы теперь своё
-     окно ask() вместо window.confirm и window.prompt. Через него идут
-     очистка поля, вставка при непустом поле, сохранение в библиотеку
-     (с полем названия), перезапись и удаление из библиотеки.
-
-     Здесь поднят номер версии страницы (PAGE_V = 14), чтобы браузер
-     не отдал из кэша прежнюю сборку с confirm.
-
-     Перехваты guardPaste/guardClear оставлены как страховка: если
-     страница почему-то придёт старая, клик по «Вставить» или «Очистить»
-     всё равно уйдёт в своё окно, а не в системный диалог.
-
-   ЧТО БЫЛО В v7
-
-     Своё окно вместо window.confirm для кнопок в шапке вкладки:
-     «→ в ассемблер» и «← из ассемблера».
-
-   ЧТО БЫЛО В v6
-
-     СВОЁ ПОДТВЕРЖДЕНИЕ У КНОПКИ «ОЧИСТИТЬ» (ещё через confirm).
-
-   ЧТО БЫЛО В v5
-
-     КЛАВИАТУРА ANDROID СНОВА ПОД КОНТРОЛЕМ КНОПКИ «ПРАВКА ТЕКСТА».
-
-     Страница редактора запоминает режим правки в localStorage
-     (pmk61ext/asm-page/edit). Теперь:
-       • вкладка всегда открывается в режиме набора кнопками —
-         поле readonly, inputmode="none", клавиатура Android не выезжает
-         ни от тапа по тексту, ни от нажатий на клавиатуры МК-61;
-       • «Правка текста» — обычный переключатель;
-       • кнопка «Вставить» перехвачена: буфер читается без фокуса поля,
-         при неудаче правка сама НЕ включается — только подсказка;
-       • при уходе на другую вкладку режим правки сбрасывается и поле
-         теряет фокус.
-
-   ЧТО БЫЛО В v4
-
-     Во вкладке убраны лишние кнопки самой страницы редактора:
-
-       убраны   «В калькулятор», «Собрать», «Оформить»,
-                «Сохранить в библиотеку», «Выгрузить JSON»,
-                вывод сборки (.out), блок «Мои программы» (.lib),
-                внутренняя кнопка ⛶
-       остались «Вставить», «Правка текста», «Скопировать программу»,
-                «Очистить»
-
-   ЧТО БЫЛО В v3
-
-     • справочный абзац (.hint) убран под раскрывашку «Как набирать»,
-       закрытую по умолчанию; пустая библиотека редактора не показывается.
-
-   ЧТО БЫЛО В v2
-
-     • кнопка «⛶ на весь экран» в шапке вкладки;
-     • страница грузится с номером версии (&v=…), чтобы браузер не отдал
-       из кэша прошлую сборку.
-
-   ПОЧЕМУ СВОЙ ОБРАБОТЧИК КЛИКА
+   ПОЧЕМУ СВОЙ ОБРАБОТЧИК КЛИКА ПО ВКЛАДКЕ
 
    ui.js знает только четыре вкладки: TABS = [num, regs, code, log],
    и setTab('editor') свёл бы выбор к «Числа». Поэтому клик по кнопке
@@ -96,7 +59,7 @@
 
    ПОДКЛЮЧЕНИЕ (index.html):
 
-     <script src="asm-tab.js?v=8"></script>
+     <script src="asm-tab.js?v=9"></script>
      <script src="asm-button.js?v=3"></script>
      <script src="topbar.js?v=3"></script>
 
@@ -105,15 +68,18 @@
 (function (global) {
   'use strict';
 
-  var VERSION = 8;
+  var VERSION = 9;
   var PAGE = 'asm-page.html';
-  var PAGE_V = 14;
+  var PAGE_V = 15;
   var TAB = 'editor';
   var PANE_ID = 'tabEditor';
   var FRAME_ID = 'asmTabFrame';
   var TAB_KEY = 'pmk61/tab';
+  var FOLD_KEY = 'pmk61ext/asm-tab/fold';
 
   var full = false;
+  var folded = false;
+  var editing = false;
 
   function say(msg) {
     if (global.MKUI && typeof global.MKUI.hint === 'function') {
@@ -206,21 +172,32 @@
       'body[data-tab="' + TAB + '"] #' + PANE_ID + '{display:block}',
 
       '.mk-ed{display:flex;flex-direction:column}',
+
+      /* одна шапка: треугольник + название + ряд кнопок */
       '.mk-ed-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:0 0 8px}',
+      '.mk-ed-fold{flex:0 0 auto;width:32px;height:32px;padding:0;border:1px solid var(--line);',
+        'border-radius:8px;background:var(--panel);color:var(--muted);cursor:pointer;',
+        'font:700 12px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;',
+        '-webkit-tap-highlight-color:transparent}',
+      '.mk-ed-fold:active{background:var(--sel);color:var(--sel-ink)}',
       '.mk-ed-title{flex:0 0 auto;color:var(--muted);',
         'font:700 12px/1.2 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;',
         'letter-spacing:.5px;text-transform:uppercase}',
 
-      '.mk-ed-tools{flex:1 1 auto;display:flex;gap:4px;justify-content:flex-end;flex-wrap:wrap}',
-      '.mk-ed-tools button{flex:none;border:1px solid var(--line);border-radius:9px;',
-        'background:var(--panel);color:var(--text);padding:7px 10px;',
-        'font:600 11.5px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;',
-        'cursor:pointer;-webkit-tap-highlight-color:transparent}',
+      '.mk-ed-tools{flex:1 1 auto;display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}',
+      '.mk-ed-tools button{flex:0 0 auto;height:32px;padding:0 10px;border:1px solid var(--line);',
+        'border-radius:8px;background:var(--panel);color:var(--text);',
+        'font:600 12px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;',
+        'cursor:pointer;-webkit-tap-highlight-color:transparent;white-space:nowrap}',
       '.mk-ed-tools button:active{background:var(--sel);border-color:var(--accent);color:var(--sel-ink)}',
+      '.mk-ed-tools button.mk-on{border-color:var(--accent);color:var(--accent);background:var(--sel)}',
 
-      '.mk-ed-body{height:68vh;min-height:260px;border:1px solid var(--line);border-radius:10px;',
+      '.mk-ed-body{height:68vh;min-height:240px;border:1px solid var(--line);border-radius:10px;',
         'overflow:hidden;background:var(--panel)}',
       '.mk-ed-body iframe{display:block;width:100%;height:100%;border:0;background:transparent}',
+
+      /* свёрнуто — остаётся одна шапка, как у панелей collapse.js */
+      '.mk-ed.folded .mk-ed-body{display:none}',
 
       '#' + PANE_ID + '.mk-ed-full{position:fixed!important;inset:0;z-index:9000;',
         'display:flex!important;flex-direction:column;background:var(--bg);',
@@ -248,7 +225,7 @@
       '.mk-ask-b button:active{transform:translateY(1px)}',
       '.mk-ask-b button.mk-ask-ok{border-color:var(--accent);color:var(--accent)}',
 
-      '@media (max-height:640px){.mk-ed-body{height:60vh}}'
+      '@media (max-height:640px){.mk-ed-body{height:58vh}}'
     ].join('');
     document.head.appendChild(st);
   }
@@ -276,19 +253,30 @@
   }
 
   /* ---------- режим правки и клавиатура Android ---------- */
-  function setEdit(on) {
+  function applyEdit(on) {
+    editing = !!on;
     var a = api();
     if (a && typeof a.setEdit === 'function') {
-      try { a.setEdit(!!on); return true; } catch (e) { /* ниже */ }
+      try { a.setEdit(editing); } catch (e) { /* ниже */ }
     }
-    return false;
+    var b = document.querySelector('#tabEditor [data-mk-edit]');
+    if (b) {
+      b.classList.toggle('mk-on', editing);
+      b.textContent = editing ? 'Правка: вкл' : 'Правка';
+      b.title = editing
+        ? 'Выключить ручную правку и клавиатуру Android'
+        : 'Включить ручную правку: клавиатура Android появится по тапу в поле';
+    }
+    if (!editing) {
+      var area = innerArea();
+      if (area) { try { area.blur(); } catch (e) {} }
+    }
+    return editing;
   }
 
-  function grabKeyboardAway() {
-    setEdit(false);
-    var area = innerArea();
-    if (area) { try { area.blur(); } catch (e) {} }
-  }
+  function setEdit(on) { return applyEdit(on); }
+
+  function grabKeyboardAway() { applyEdit(false); }
 
   /* ---------- текст ---------- */
 
@@ -325,147 +313,141 @@
     return setText(t);
   }
 
-  /* ---------- «Вставить» без выезда клавиатуры ----------
-     Страховка на случай, если страница пришла из кэша старой сборкой:
-     перехватываем клик по #btnPaste и показываем своё окно. */
-  function guardPaste(d) {
-    if (!d || !d.documentElement) return false;
-    if (d.documentElement.getAttribute('data-mk-paste') === '2') return true;
-    d.documentElement.setAttribute('data-mk-paste', '2');
+  /* ---------- буфер обмена ---------- */
 
-    d.addEventListener('click', function (ev) {
-      var b = ev.target && ev.target.closest ? ev.target.closest('#btnPaste') : null;
-      if (!b) return;
-
-      ev.preventDefault();
-      ev.stopImmediatePropagation();
-
-      if (!global.navigator || !global.navigator.clipboard ||
-          typeof global.navigator.clipboard.readText !== 'function') {
-        say('Браузер не дал прочитать буфер — включи «Правка текста» и вставь вручную');
+  function readClip() {
+    return new Promise(function (resolve, reject) {
+      var n = global.navigator;
+      if (!n || !n.clipboard || typeof n.clipboard.readText !== 'function') {
+        reject(new Error('no-api'));
         return;
       }
-
       var p;
-      try {
-        p = global.navigator.clipboard.readText();
-      } catch (e) {
-        say('Браузер не дал прочитать буфер — включи «Правка текста» и вставь вручную');
-        return;
-      }
-
-      Promise.resolve(p).then(function (raw) {
-        var text = String(raw == null ? '' : raw).replace(/\r\n?/g, '\n');
-        if (!text.replace(/\s+/g, '')) {
-          say('В буфере обмена пусто или там только пробелы');
-          return;
-        }
-
-        var cur = getText();
-        if (!cur.replace(/\s+/g, '')) {
-          setText(text);
-          say('Вставлено: ' + lines(text) + ' строк');
-          return;
-        }
-
-        ask({
-          title: 'В редакторе уже есть текст',
-          text: 'Сейчас строк: ' + lines(cur) + '.\nВо вставке: ' + lines(text) + '.\nЧто сделать?',
-          buttons: [
-            { text: 'Отмена', value: 'no' },
-            { text: 'В курсор', value: 'ins' },
-            { text: 'Заменить', value: 'rep', primary: true }
-          ]
-        }).then(function (mode) {
-          if (!mode || mode === 'no') { say('Вставка отменена — текст остался как был.'); return; }
-          if (mode === 'ins') {
-            insertText(text);
-            say('Вставлено в место курсора: ' + lines(text) + ' строк');
-          } else {
-            setText(text);
-            say('Текст заменён: ' + lines(text) + ' строк');
-          }
-        });
-      }).catch(function () {
-        say('Браузер не дал прочитать буфер — включи «Правка текста» и вставь вручную');
-      });
-    }, true);
-
-    return true;
+      try { p = n.clipboard.readText(); } catch (e) { reject(e); return; }
+      Promise.resolve(p).then(resolve, reject);
+    });
   }
 
-  /* ---------- «Очистить»: своё короткое окно ----------
-     Страховка на случай старой страницы из кэша. В asm-page.html v14
-     своё окно уже выстроено внутри самой страницы — тогда этот перехват
-     просто срабатывает первым и показывает такое же окно. */
-  function guardClear(d) {
-    if (!d || !d.documentElement) return false;
-    if (d.documentElement.getAttribute('data-mk-clear') === '2') return true;
-    d.documentElement.setAttribute('data-mk-clear', '2');
+  function writeClip(text) {
+    var n = global.navigator;
+    if (n && n.clipboard && typeof n.clipboard.writeText === 'function') {
+      return Promise.resolve(n.clipboard.writeText(text));
+    }
+    return new Promise(function (resolve, reject) {
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '1');
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        var ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        ok ? resolve() : reject(new Error('no-copy'));
+      } catch (e) { reject(e); }
+    });
+  }
 
-    d.addEventListener('click', function (ev) {
-      var b = ev.target && ev.target.closest ? ev.target.closest('#btnClear') : null;
-      if (!b) return;
-
-      ev.preventDefault();
-      ev.stopImmediatePropagation();
-
-      var text = getText();
+  function pasteClip() {
+    readClip().then(function (raw) {
+      var text = String(raw == null ? '' : raw).replace(/\r\n?/g, '\n');
       if (!text.replace(/\s+/g, '')) {
-        say('Поле редактора уже пустое.');
+        say('В буфере обмена пусто или там только пробелы');
+        return;
+      }
+
+      var cur = getText();
+      if (!cur.replace(/\s+/g, '')) {
+        setText(text);
+        say('Вставлено: ' + lines(text) + ' строк');
         return;
       }
 
       ask({
-        title: 'Очистить поле редактора?',
-        text: 'Строк: ' + lines(text) + '.\nВернуть текст будет нельзя. Память калькулятора не меняется.',
+        title: 'В редакторе уже есть текст',
+        text: 'Сейчас строк: ' + lines(cur) + '.\nВо вставке: ' + lines(text) + '.\nЧто сделать?',
         buttons: [
-          { text: 'Отмена', value: false },
-          { text: 'Очистить', value: true, primary: true }
+          { text: 'Отмена', value: 'no' },
+          { text: 'В курсор', value: 'ins' },
+          { text: 'Заменить', value: 'rep', primary: true }
         ]
-      }).then(function (ok) {
-        if (!ok) { say('Очистка отменена — текст остался.'); return; }
-
-        if (!setText('')) {
-          var area = innerArea();
-          if (area) area.value = '';
+      }).then(function (mode) {
+        if (!mode || mode === 'no') { say('Вставка отменена — текст остался как был.'); return; }
+        if (mode === 'ins') {
+          insertText(text);
+          say('Вставлено в место курсора: ' + lines(text) + ' строк');
+        } else {
+          setText(text);
+          say('Текст заменён: ' + lines(text) + ' строк');
         }
-        try {
-          var o = d.getElementById('out');
-          if (o) o.innerHTML = '';
-        } catch (e) { /* нет вывода — и ладно */ }
-
-        say('Поле редактора очищено. Память калькулятора не менялась.');
       });
-    }, true);
-
-    return true;
+    }).catch(function () {
+      say('Браузер не дал прочитать буфер — включи «Правка» и вставь вручную');
+    });
   }
 
-  /* ---------- уборка страницы редактора во вкладке ---------- */
+  function copyText() {
+    var text = getText();
+    if (!text.trim()) { say('Поле редактора пустое — копировать нечего.'); return; }
+    writeClip(text).then(function () {
+      say('Скопировано: ' + lines(text) + ' строк');
+    }).catch(function () {
+      say('Браузер не дал записать в буфер — выдели текст в поле и скопируй вручную');
+    });
+  }
+
+  function clearText() {
+    var text = getText();
+    if (!text.replace(/\s+/g, '')) { say('Поле редактора уже пустое.'); return; }
+
+    ask({
+      title: 'Очистить поле редактора?',
+      text: 'Строк: ' + lines(text) + '.\nВернуть текст будет нельзя. Память калькулятора не меняется.',
+      buttons: [
+        { text: 'Отмена', value: false },
+        { text: 'Очистить', value: true, primary: true }
+      ]
+    }).then(function (ok) {
+      if (!ok) { say('Очистка отменена — текст остался.'); return; }
+      if (!setText('')) {
+        var area = innerArea();
+        if (area) area.value = '';
+      }
+      var d = doc();
+      if (d) {
+        var o = d.getElementById('out');
+        if (o) o.innerHTML = '';
+      }
+      say('Поле редактора очищено. Память калькулятора не менялась.');
+    });
+  }
+
+  /* ---------- уборка страницы редактора во вкладке ----------
+     Внутри рамки кнопки страницы не нужны: все действия переехали
+     в шапку вкладки. Скрываем и верхний ряд, и нижний. */
   function tidy() {
     var d = doc();
     if (!d || !d.body || !d.head) return false;
-    if (d.documentElement.getAttribute('data-mk-tidy') === '1') {
-      guardPaste(d);
-      guardClear(d);
-      return true;
-    }
-    d.documentElement.setAttribute('data-mk-tidy', '1');
+    if (d.documentElement.getAttribute('data-mk-tidy') === '2') return true;
+    d.documentElement.setAttribute('data-mk-tidy', '2');
 
     var st = d.createElement('style');
     st.textContent = [
-      '#btnToCalc,#btnFs,#btnBuild,#btnFormat,#btnLib,#btnJson,#out,.lib{display:none!important}',
+      /* верхний ряд страницы: Вставить, Правка, ⛶ */
+      '#btnPaste,#btnEdit,#btnFs,#btnToCalc{display:none!important}',
+      /* нижний ряд: Собрать, Оформить, Сохранить, JSON, Скопировать, Очистить */
+      '.acts{display:none!important}',
+      '#btnBuild,#btnFormat,#btnLib,#btnJson,#out,.lib{display:none!important}',
 
+      /* внутри рамки поле не должно подпирать края — воздуха по краям */
       '.mk-help{margin:10px 0 0;border-top:1px solid var(--line);padding-top:6px}',
       '.mk-help>summary{cursor:pointer;color:var(--muted);font-size:12.5px;padding:4px 0;',
         '-webkit-user-select:none;user-select:none;list-style:none;display:block}',
       '.mk-help>summary::-webkit-details-marker{display:none}',
       '.mk-help>summary::before{content:"? "}',
       '.mk-help[open]>summary{color:var(--ink)}',
-      '.mk-help .hint{margin:6px 0 0}',
-
-      '.acts{grid-template-columns:1fr 1fr!important}'
+      '.mk-help .hint{margin:6px 0 0}'
     ].join('');
     d.head.appendChild(st);
 
@@ -482,9 +464,6 @@
 
     var lib = d.querySelector('.lib');
     if (lib) lib.style.display = 'none';
-
-    guardPaste(d);
-    guardClear(d);
     return true;
   }
 
@@ -527,7 +506,7 @@
 
   function toAsm() {
     var text = getText();
-    if (!text.trim()) { say('Поле редактора пустое — наберите программу.'); return false; }
+    if (!text.trim()) { say('Поле редактора пустое — набери программу.'); return false; }
 
     var f = asmField();
     var busy = f && String(f.value || '').trim() && String(f.value) !== text;
@@ -557,7 +536,7 @@
 
     function load() {
       if (!setText(text)) { say('Редактор не загрузился — обнови страницу.'); return; }
-      show();
+      applyEdit(false);
       say('Текст из панели «Ассемблер» загружен в редактор: ' + lines(text) + ' строк');
     }
 
@@ -601,7 +580,7 @@
     return true;
   }
 
-  /* ---------- сама панель вкладки ---------- */
+  /* ---------- шапка и тело вкладки ---------- */
 
   function mkTool(text, title, fn, attr) {
     var b = document.createElement('button');
@@ -620,11 +599,26 @@
 
   function onFrameLoad() {
     tidy();
-    guardPaste(doc());
-    guardClear(doc());
-    /* во вкладке всегда стартуем в наборе кнопками */
-    setEdit(false);
-    setTimeout(function () { tidy(); guardPaste(doc()); guardClear(doc()); }, 250);
+    applyEdit(false);
+    setTimeout(tidy, 250);
+  }
+
+  function applyFold() {
+    var box = document.querySelector('#tabEditor .mk-ed');
+    if (box) box.classList.toggle('folded', folded);
+    var b = document.querySelector('#tabEditor [data-mk-fold]');
+    if (b) {
+      b.textContent = folded ? '\u25B8' : '\u25BE';
+      b.title = folded ? 'Развернуть редактор' : 'Свернуть редактор';
+    }
+  }
+
+  function toggleFold() {
+    folded = !folded;
+    try { localStorage.setItem(FOLD_KEY, folded ? '1' : '0'); } catch (e) {}
+    applyFold();
+    if (!folded) { tidy(); }
+    return folded;
   }
 
   function ensurePane() {
@@ -640,8 +634,22 @@
     var box = document.createElement('div');
     box.className = 'mk-ed';
 
+    /* ---- шапка: сворачивание + название + все кнопки ---- */
     var head = document.createElement('div');
     head.className = 'mk-ed-head';
+
+    var foldBtn = document.createElement('button');
+    foldBtn.type = 'button';
+    foldBtn.className = 'mk-ed-fold';
+    foldBtn.setAttribute('data-mk-fold', '1');
+    foldBtn.textContent = '\u25BE';
+    foldBtn.title = 'Свернуть редактор';
+    foldBtn.addEventListener('click', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      toggleFold();
+    });
+    head.appendChild(foldBtn);
 
     var title = document.createElement('div');
     title.className = 'mk-ed-title';
@@ -650,16 +658,27 @@
 
     var tools = document.createElement('div');
     tools.className = 'mk-ed-tools';
+
     tools.appendChild(mkTool('→ в ассемблер',
       'Передать текст в панель «Ассемблер» на вкладке «Код» (память не меняется)', toAsm));
     tools.appendChild(mkTool('← из ассемблера',
       'Взять текст из панели «Ассемблер» и загрузить сюда на правку', fromAsm));
-    tools.appendChild(mkTool('⛶ на весь экран',
+    tools.appendChild(mkTool('Вставить',
+      'Вставить текст из буфера обмена', pasteClip));
+    tools.appendChild(mkTool('Правка',
+      'Включить ручную правку: клавиатура Android появится по тапу в поле',
+      function () { applyEdit(!editing); }, 'data-mk-edit'));
+    tools.appendChild(mkTool('Копировать',
+      'Скопировать текст редактора в буфер обмена', copyText));
+    tools.appendChild(mkTool('Очистить',
+      'Очистить поле редактора (память калькулятора не меняется)', clearText));
+    tools.appendChild(mkTool('\u26F6',
       'Развернуть редактор на весь экран или вернуть во вкладку', toggleFull, 'data-mk-fs'));
-    head.appendChild(tools);
 
+    head.appendChild(tools);
     box.appendChild(head);
 
+    /* ---- тело: страница редактора ---- */
     var body = document.createElement('div');
     body.className = 'mk-ed-body';
 
@@ -674,6 +693,9 @@
     pane.appendChild(box);
 
     code.parentNode.insertBefore(pane, code.nextSibling);
+
+    try { folded = localStorage.getItem(FOLD_KEY) === '1'; } catch (e) { folded = false; }
+    applyFold();
     return true;
   }
 
@@ -688,11 +710,9 @@
 
     var b = pane.querySelector('[data-mk-fs]');
     if (b) {
-      b.textContent = full ? '⤢ во вкладку' : '⛶ на весь экран';
+      b.textContent = full ? '\u2922' : '\u26F6';
       b.title = full ? 'Вернуть редактор во вкладку' : 'Развернуть редактор на весь экран';
     }
-
-    say(full ? 'Редактор развёрнут на весь экран' : 'Редактор вернулся во вкладку');
   }
 
   function toggleFull() {
@@ -711,7 +731,7 @@
     var d = e && e.data;
     if (!d || typeof d !== 'object') return;
     if (d.type === 'asm-fs') toggleFull();
-    if (d.type === 'asmready') { tidy(); guardPaste(doc()); guardClear(doc()); setEdit(false); }
+    if (d.type === 'asmready') { tidy(); applyEdit(false); }
   });
 
   /* ---------- показ вкладки ---------- */
@@ -743,10 +763,8 @@
     try { localStorage.setItem(TAB_KEY, TAB); } catch (e) {}
 
     tidy();
-    guardPaste(doc());
-    guardClear(doc());
-    grabKeyboardAway();
-    setTimeout(function () { tidy(); guardPaste(doc()); guardClear(doc()); }, 200);
+    applyEdit(false);
+    setTimeout(tidy, 200);
 
     say('Редактор: «→ в ассемблер» кладёт текст в панель «Ассемблер» ' +
         'на вкладке «Код». В память ничего не пишется.');
@@ -795,10 +813,15 @@
     setText: setText,
     toAsm: toAsm,
     fromAsm: fromAsm,
+    paste: pasteClip,
+    copy: copyText,
+    clear: clearText,
     field: asmField,
     tidy: tidy,
     setEdit: setEdit,
     keyboardOff: grabKeyboardAway,
+    toggleFold: toggleFold,
+    isFolded: function () { return folded; },
     toggleFull: toggleFull,
     setFull: setFull,
     isFull: function () { return full; },
