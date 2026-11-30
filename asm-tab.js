@@ -1,5 +1,5 @@
 /* =========================================================
-   pmk61ext / asm-tab.js  (v6, 30.11.2026)
+   pmk61ext / asm-tab.js  (v7, 30.11.2026)
 
    ОТДЕЛЬНАЯ ВКЛАДКА «РЕДАКТОР»
 
@@ -19,22 +19,30 @@
      «← из ассемблера» текст из поля панели «Ассемблер» грузится сюда
                       на правку.
 
-   ЧТО СДЕЛАНО В v6
+   ЧТО СДЕЛАНО В v7
 
-     СВОЁ ПОДТВЕРЖДЕНИЕ У КНОПКИ «ОЧИСТИТЬ».
+     НИКАКИХ СИСТЕМНЫХ ОКОН ANDROID.
 
-     Кнопка «Очистить» в самой странице спрашивала: «Очистить текст
-     редактора? Программа в библиотеке останется». Во вкладке библиотека
-     не показывается (её блок скрыт ещё в v4), поэтому фраза про неё
-     только путала: непонятно, что за библиотека и при чём она тут.
+     Раньше подтверждения шли через window.confirm — а это в WebView не
+     маленькое окошко, а страшный системный диалог:
 
-     Теперь клик по «Очистить» перехватывается здесь, до обработчика
-     страницы, и спрашивает коротко:
+         «Подтвердите действие на сайте https://greagre.github.io»
+         + чекбокс «Запретить создание дополнительных диалоговых окон»
 
-         «Очистить поле редактора?»
+     Для очистки поля это выглядело совсем несуразно. Теперь у нас своё
+     окно внутри страницы: заголовок, пояснение и кнопки в оформлении
+     калькулятора. Своё окно используется везде, где раньше был confirm:
 
-     ОК — поле очищается, память калькулятора не меняется.
-     Отмена — остаётся как было. Пустое поле не спрашивает вообще.
+       • «Очистить» в редакторе;
+       • «Вставить», когда в поле уже есть текст (Отмена / В курсор / Заменить);
+       • «→ в ассемблер», когда в панели уже есть другой текст;
+       • «← из ассемблера», когда в редакторе уже есть другой текст.
+
+     Кнопка «Очистить» при пустом поле по-прежнему ничего не спрашивает.
+
+   ЧТО БЫЛО В v6
+
+     СВОЁ ПОДТВЕРЖДЕНИЕ У КНОПКИ «ОЧИСТИТЬ» (ещё через confirm).
 
    ЧТО БЫЛО В v5
 
@@ -82,7 +90,7 @@
 
    ПОДКЛЮЧЕНИЕ (index.html):
 
-     <script src="asm-tab.js?v=6"></script>
+     <script src="asm-tab.js?v=7"></script>
      <script src="asm-button.js?v=3"></script>
      <script src="topbar.js?v=3"></script>
 
@@ -91,7 +99,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = 6;
+  var VERSION = 7;
   var PAGE = 'asm-page.html';
   var PAGE_V = 13;
   var TAB = 'editor';
@@ -109,6 +117,77 @@
 
   function lines(t) {
     return String(t || '').split(/\r?\n/).filter(function (s) { return s.trim(); }).length;
+  }
+
+  /* ---------- своё окно подтверждения ----------
+     Никаких window.confirm: в WebView это системный диалог Android
+     с адресом сайта и чекбоксом «Запретить диалоговые окна». */
+  function ask(opts) {
+    return new Promise(function (resolve) {
+      var ov = document.createElement('div');
+      ov.className = 'mk-ask';
+
+      var box = document.createElement('div');
+      box.className = 'mk-ask-box';
+
+      if (opts && opts.title) {
+        var t = document.createElement('div');
+        t.className = 'mk-ask-t';
+        t.textContent = opts.title;
+        box.appendChild(t);
+      }
+
+      if (opts && opts.text) {
+        var m = document.createElement('div');
+        m.className = 'mk-ask-m';
+        m.textContent = opts.text;
+        box.appendChild(m);
+      }
+
+      var row = document.createElement('div');
+      row.className = 'mk-ask-b';
+
+      var done = false;
+      function close(v) {
+        if (done) return;
+        done = true;
+        document.removeEventListener('keydown', onKey, true);
+        if (ov.parentNode) ov.parentNode.removeChild(ov);
+        resolve(v);
+      }
+
+      function onKey(ev) {
+        if (ev.key === 'Escape') { ev.preventDefault(); close(null); }
+      }
+
+      var buttons = (opts && opts.buttons) || [
+        { text: 'Отмена', value: null },
+        { text: 'ОК', value: true, primary: true }
+      ];
+
+      buttons.forEach(function (spec) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = spec.text;
+        if (spec.primary) b.className = 'mk-ask-ok';
+        b.addEventListener('click', function (ev) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          close('value' in spec ? spec.value : true);
+        });
+        row.appendChild(b);
+      });
+
+      box.appendChild(row);
+      ov.appendChild(box);
+
+      ov.addEventListener('click', function (ev) {
+        if (ev.target === ov) close(null);
+      });
+
+      document.addEventListener('keydown', onKey, true);
+      document.body.appendChild(ov);
+    });
   }
 
   /* ---------- оформление вкладки ---------- */
@@ -144,6 +223,24 @@
       '#' + PANE_ID + '.mk-ed-full .mk-ed{flex:1 1 auto;min-height:0}',
       '#' + PANE_ID + '.mk-ed-full .mk-ed-body{flex:1 1 auto;height:auto;min-height:0}',
       'body.mk-ed-lock{overflow:hidden}',
+
+      /* своё окно подтверждения — вместо системного диалога Android */
+      '.mk-ask{position:fixed;inset:0;z-index:9700;background:rgba(0,0,0,.45);',
+        'display:flex;align-items:center;justify-content:center;padding:18px}',
+      '.mk-ask-box{width:100%;max-width:340px;background:var(--panel);color:var(--text);',
+        'border:1px solid var(--line);border-radius:16px;padding:16px;',
+        'box-shadow:0 12px 34px rgba(0,0,0,.34)}',
+      '.mk-ask-t{font:700 15.5px/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;',
+        'margin-bottom:8px}',
+      '.mk-ask-m{font:13.5px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;',
+        'color:var(--muted);white-space:pre-line}',
+      '.mk-ask-b{display:flex;gap:8px;margin-top:16px}',
+      '.mk-ask-b button{flex:1 1 0;padding:12px 8px;border-radius:11px;',
+        'border:1px solid var(--line);background:var(--bg);color:var(--text);',
+        'font:600 13.5px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;',
+        'cursor:pointer;-webkit-tap-highlight-color:transparent}',
+      '.mk-ask-b button:active{transform:translateY(1px)}',
+      '.mk-ask-b button.mk-ask-ok{border-color:var(--accent);color:var(--accent)}',
 
       '@media (max-height:640px){.mk-ed-body{height:60vh}}'
     ].join('');
@@ -187,11 +284,46 @@
     if (area) { try { area.blur(); } catch (e) {} }
   }
 
+  /* ---------- текст ---------- */
+
+  function getText() {
+    var a = api();
+    if (a && typeof a.getText === 'function') {
+      try { return String(a.getText() == null ? '' : a.getText()); } catch (e) { /* ниже */ }
+    }
+    var area = innerArea();
+    return area ? String(area.value || '') : '';
+  }
+
+  function setText(t) {
+    var a = api();
+    if (a && typeof a.setText === 'function') {
+      try { a.setText(t); return true; } catch (e) { /* ниже */ }
+    }
+    var area = innerArea();
+    if (!area) return false;
+    area.value = String(t == null ? '' : t);
+    try {
+      var fr = frame();
+      var Ev = fr.contentWindow.Event;
+      area.dispatchEvent(new Ev('input', { bubbles: true }));
+    } catch (e) {}
+    return true;
+  }
+
+  function insertText(t) {
+    var a = api();
+    if (a && typeof a.insertRaw === 'function') {
+      try { a.insertRaw(t); return true; } catch (e) { /* ниже */ }
+    }
+    return setText(t);
+  }
+
   /* ---------- «Вставить» без выезда клавиатуры ---------- */
   function guardPaste(d) {
     if (!d || !d.documentElement) return false;
-    if (d.documentElement.getAttribute('data-mk-paste') === '1') return true;
-    d.documentElement.setAttribute('data-mk-paste', '1');
+    if (d.documentElement.getAttribute('data-mk-paste') === '2') return true;
+    d.documentElement.setAttribute('data-mk-paste', '2');
 
     d.addEventListener('click', function (ev) {
       var b = ev.target && ev.target.closest ? ev.target.closest('#btnPaste') : null;
@@ -200,42 +332,65 @@
       ev.preventDefault();
       ev.stopImmediatePropagation();
 
-      var a = api();
-
-      function apply(text) {
-        if (a && typeof a.applyPaste === 'function') {
-          try { a.applyPaste(text); return; } catch (e) { /* ниже */ }
-        }
-        if (a && typeof a.setText === 'function') {
-          try { a.setText(String(text == null ? '' : text)); } catch (e) { /* ниже */ }
-        }
-      }
-
       if (!global.navigator || !global.navigator.clipboard ||
           typeof global.navigator.clipboard.readText !== 'function') {
         say('Браузер не дал прочитать буфер — включи «Правка текста» и вставь вручную');
         return;
       }
 
+      var p;
       try {
-        global.navigator.clipboard.readText().then(apply).catch(function () {
-          say('Браузер не дал прочитать буфер — включи «Правка текста» и вставь вручную');
-        });
+        p = global.navigator.clipboard.readText();
       } catch (e) {
         say('Браузер не дал прочитать буфер — включи «Правка текста» и вставь вручную');
+        return;
       }
+
+      Promise.resolve(p).then(function (raw) {
+        var text = String(raw == null ? '' : raw).replace(/\r\n?/g, '\n');
+        if (!text.replace(/\s+/g, '')) {
+          say('В буфере обмена пусто или там только пробелы');
+          return;
+        }
+
+        var cur = getText();
+        if (!cur.replace(/\s+/g, '')) {
+          setText(text);
+          say('Вставлено: ' + lines(text) + ' строк');
+          return;
+        }
+
+        ask({
+          title: 'В редакторе уже есть текст',
+          text: 'Сейчас строк: ' + lines(cur) + '.\nВо вставке: ' + lines(text) + '.\nЧто сделать?',
+          buttons: [
+            { text: 'Отмена', value: 'no' },
+            { text: 'В курсор', value: 'ins' },
+            { text: 'Заменить', value: 'rep', primary: true }
+          ]
+        }).then(function (mode) {
+          if (!mode || mode === 'no') { say('Вставка отменена — текст остался как был.'); return; }
+          if (mode === 'ins') {
+            insertText(text);
+            say('Вставлено в место курсора: ' + lines(text) + ' строк');
+          } else {
+            setText(text);
+            say('Текст заменён: ' + lines(text) + ' строк');
+          }
+        });
+      }).catch(function () {
+        say('Браузер не дал прочитать буфер — включи «Правка текста» и вставь вручную');
+      });
     }, true);
 
     return true;
   }
 
-  /* ---------- «Очистить» со своим коротким вопросом ----------
-     Страница спрашивает «Программа в библиотеке останется» — во вкладке
-     библиотеки нет, фраза путает. Перехватываем клик до страницы. */
+  /* ---------- «Очистить»: своё короткое окно ---------- */
   function guardClear(d) {
     if (!d || !d.documentElement) return false;
-    if (d.documentElement.getAttribute('data-mk-clear') === '1') return true;
-    d.documentElement.setAttribute('data-mk-clear', '1');
+    if (d.documentElement.getAttribute('data-mk-clear') === '2') return true;
+    d.documentElement.setAttribute('data-mk-clear', '2');
 
     d.addEventListener('click', function (ev) {
       var b = ev.target && ev.target.closest ? ev.target.closest('#btnClear') : null;
@@ -245,27 +400,32 @@
       ev.stopImmediatePropagation();
 
       var text = getText();
-      if (!text) { say('Поле редактора уже пустое.'); return; }
-
-      if (!global.confirm('Очистить поле редактора?')) {
-        say('Очистка отменена — текст остался.');
+      if (!text.replace(/\s+/g, '')) {
+        say('Поле редактора уже пустое.');
         return;
       }
 
-      var a = api();
-      if (a && typeof a.setText === 'function') {
-        try { a.setText(''); } catch (e) { /* ниже */ }
-      } else {
-        var area = innerArea();
-        if (area) area.value = '';
-      }
+      ask({
+        title: 'Очистить поле редактора?',
+        text: 'Строк: ' + lines(text) + '.\nВернуть текст будет нельзя. Память калькулятора не меняется.',
+        buttons: [
+          { text: 'Отмена', value: false },
+          { text: 'Очистить', value: true, primary: true }
+        ]
+      }).then(function (ok) {
+        if (!ok) { say('Очистка отменена — текст остался.'); return; }
 
-      try {
-        var o = d.getElementById('out');
-        if (o) o.innerHTML = '';
-      } catch (e) { /* нет вывода — и ладно */ }
+        if (!setText('')) {
+          var area = innerArea();
+          if (area) area.value = '';
+        }
+        try {
+          var o = d.getElementById('out');
+          if (o) o.innerHTML = '';
+        } catch (e) { /* нет вывода — и ладно */ }
 
-      say('Поле редактора очищено. Память калькулятора не менялась.');
+        say('Поле редактора очищено. Память калькулятора не менялась.');
+      });
     }, true);
 
     return true;
@@ -317,31 +477,6 @@
     return true;
   }
 
-  function getText() {
-    var a = api();
-    if (a && typeof a.getText === 'function') {
-      try { return String(a.getText() == null ? '' : a.getText()); } catch (e) { /* ниже */ }
-    }
-    var area = innerArea();
-    return area ? String(area.value || '') : '';
-  }
-
-  function setText(t) {
-    var a = api();
-    if (a && typeof a.setText === 'function') {
-      try { a.setText(t); return true; } catch (e) { /* ниже */ }
-    }
-    var area = innerArea();
-    if (!area) return false;
-    area.value = String(t == null ? '' : t);
-    try {
-      var fr = frame();
-      var Ev = fr.contentWindow.Event;
-      area.dispatchEvent(new Ev('input', { bubbles: true }));
-    } catch (e) {}
-    return true;
-  }
-
   /* ---------- поле панели «Ассемблер» (вкладка «Код») ---------- */
 
   function asmField() {
@@ -356,20 +491,7 @@
 
   /* ---------- связь вкладок ---------- */
 
-  function toAsm() {
-    var text = getText();
-    if (!text.trim()) { say('Поле редактора пустое — наберите программу.'); return false; }
-
-    var f = asmField();
-    var busy = f && String(f.value || '').trim() && String(f.value) !== text;
-    if (busy) {
-      var ok = global.confirm(
-        'В панели «Ассемблер» уже есть текст.\n\n' +
-        'Заменить его текстом из редактора?'
-      );
-      if (!ok) { say('Передача отменена — текст в панели оставлен как был.'); return false; }
-    }
-
+  function doToAsm(text) {
     if (global.MKAsmEditor && typeof global.MKAsmEditor.loadAsmToEditor === 'function') {
       try {
         global.MKAsmEditor.loadAsmToEditor('из редактора', text);
@@ -379,6 +501,7 @@
       } catch (e) { /* ниже запасной путь */ }
     }
 
+    var f = asmField();
     if (!f) { say('Панель «Ассемблер» не найдена — открой вкладку «Код».'); return false; }
     f.value = text;
     try { f.dispatchEvent(new Event('input', { bubbles: true })); } catch (e) {}
@@ -391,6 +514,29 @@
     return true;
   }
 
+  function toAsm() {
+    var text = getText();
+    if (!text.trim()) { say('Поле редактора пустое — наберите программу.'); return false; }
+
+    var f = asmField();
+    var busy = f && String(f.value || '').trim() && String(f.value) !== text;
+    if (!busy) { doToAsm(text); return true; }
+
+    ask({
+      title: 'Заменить текст в панели «Ассемблер»?',
+      text: 'Там уже есть другой текст.\nСейчас в панели: ' + lines(String(f.value || '')) +
+            ' строк, в редакторе: ' + lines(text) + '.\nПамять калькулятора не меняется.',
+      buttons: [
+        { text: 'Отмена', value: false },
+        { text: 'Заменить', value: true, primary: true }
+      ]
+    }).then(function (ok) {
+      if (!ok) { say('Передача отменена — текст в панели оставлен как был.'); return; }
+      doToAsm(text);
+    });
+    return true;
+  }
+
   function fromAsm() {
     var f = asmField();
     if (!f) { say('Панель «Ассемблер» не найдена — открой вкладку «Код».'); return false; }
@@ -398,19 +544,30 @@
     var text = String(f.value || '');
     if (!text.trim()) { say('В панели «Ассемблер» поле пустое — грузить нечего.'); return false; }
 
-    var cur = getText();
-    if (cur.replace(/\s+/g, '') && cur !== text) {
-      var ok = global.confirm(
-        'В редакторе уже есть текст.\n\n' +
-        'Заменить его текстом из панели «Ассемблер»?'
-      );
-      if (!ok) { say('Загрузка отменена — текст редактора оставлен как был.'); return false; }
+    function load() {
+      if (!setText(text)) { say('Редактор не загрузился — обнови страницу.'); return; }
+      show();
+      say('Текст из панели «Ассемблер» загружен в редактор: ' + lines(text) + ' строк');
     }
 
-    if (!setText(text)) { say('Редактор не загрузился — обнови страницу.'); return false; }
+    var cur = getText();
+    if (cur.replace(/\s+/g, '') && cur !== text) {
+      ask({
+        title: 'Заменить текст в редакторе?',
+        text: 'В редакторе уже есть другой текст.\nСейчас в редакторе: ' + lines(cur) +
+              ' строк, в панели: ' + lines(text) + '.',
+        buttons: [
+          { text: 'Отмена', value: false },
+          { text: 'Заменить', value: true, primary: true }
+        ]
+      }).then(function (ok) {
+        if (!ok) { say('Загрузка отменена — текст редактора оставлен как был.'); return; }
+        load();
+      });
+      return true;
+    }
 
-    show();
-    say('Текст из панели «Ассемблер» загружен в редактор: ' + lines(text) + ' строк');
+    load();
     return true;
   }
 
@@ -634,6 +791,7 @@
     toggleFull: toggleFull,
     setFull: setFull,
     isFull: function () { return full; },
+    ask: ask,
     frame: frame
   };
 
