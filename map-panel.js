@@ -1,5 +1,5 @@
 /* =========================================================
-   pmk61ext / map-panel.js  (v1, 30.11.2026)
+   pmk61ext / map-panel.js  (v2, 30.11.2026)
 
    КАРТА ПРОГРАММЫ ВНУТРИ КАЛЬКУЛЯТОРА
 
@@ -10,7 +10,7 @@
 
    ЧТО В РАМКЕ
 
-     шапка:    треугольник · «Карта программы» · Схема|Листинг|Граф · ⛶
+     шапка:    треугольник · «Карта» · Схема|Листинг|Граф · ⛶
      тело:     iframe с program-map.html?embed=1
 
    Три вида переключаются ИЗ ШАПКИ РАМКИ, а не из самой карты:
@@ -61,9 +61,27 @@
      не переставит чужие панели. Если collapse.js когда-нибудь
      научится её обходить — ничего не сломается.
 
+   ЧТО ИЗМЕНЕНО В V2 (30.11.2026)
+
+     1) Заголовок рамки — короткое «Карта», а не «Карта программы»:
+        на телефоне полное название обрезалось до «Карта пр…», потому
+        что три кнопки видов и ⛶ занимают почти всю шапку. Полное
+        название осталось в подсказке (title) и в aria.
+     2) Внутри рамки убраны две лишние кнопки карты:
+          • нижняя «Скопировать граф для чата» — она дублировала
+            «Скопировать текст» в виде «Граф»;
+          • ссылка «Показать» в зелёной плашке после отправки —
+            она никуда не вела: результат и так виден в калькуляторе.
+        Делается не правкой карты, а стилем, вставленным в её документ
+        (embedCss). На отдельной странице обе кнопки остаются как были:
+        там они не дублируются, и ссылка «открыть сейчас» ведёт
+        на калькулятор по-настоящему.
+     3) Переключатель видов прижат вправо (flex:1 1 auto), заголовок
+        больше не сжимается — «Карта» не может обрезаться в принципе.
+
    ПОДКЛЮЧЕНИЕ
 
-     <script src="map-panel.js?v=1"></script>
+     <script src="map-panel.js?v=2"></script>
 
    Ставится до map-button.js: кнопка ◫ ищет MKMapPanel и,
    если нашла, раскрывает панель вместо перехода на страницу.
@@ -71,7 +89,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = 1;
+  var VERSION = 2;
   var PAGE = 'program-map.html';
   var ID = 'mapPanel';
   var FRAME_ID = 'mapFrame';
@@ -150,13 +168,16 @@
         'background:transparent;color:inherit;font-size:13px;line-height:1;',
         'transition:transform .15s ease;-webkit-tap-highlight-color:transparent}',
 
+      /* Заголовок не сжимается: «Карта» короткая и должна быть видна
+         целиком. Остаток ширины забирает переключатель видов. */
       '.mk-map-title{margin:0;font:700 14px/1.2 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;',
-        'flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+        'flex:0 0 auto;white-space:nowrap}',
 
-      /* Переключатель видов: три узкие кнопки в шапке. На узком экране
-         сжимаются, но не переносятся на вторую строку. */
-      '.mk-map-views{flex:none;display:inline-flex;gap:2px;padding:2px;border-radius:9px;',
-        'background:rgba(127,127,127,.14)}',
+      /* Переключатель видов: три узкие кнопки в шапке, прижаты к правому
+         краю — рядом с ⛶. На узком экране сжимаются, но не переносятся
+         на вторую строку. */
+      '.mk-map-views{flex:1 1 auto;display:inline-flex;gap:2px;padding:2px;border-radius:9px;',
+        'justify-content:flex-end;background:rgba(127,127,127,.14)}',
       '.mk-map-views button{flex:none;padding:5px 7px;border:0;border-radius:7px;background:transparent;',
         'color:inherit;font:600 11.5px/1 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;',
         'cursor:pointer;opacity:.75;-webkit-tap-highlight-color:transparent}',
@@ -186,14 +207,43 @@
       '.mk-map.is-full .mk-map-body{flex:1 1 auto;height:auto;min-height:0}',
       '.mk-map.is-full .mk-map-head{padding:2px 2px 0}',
 
-      /* На узком экране подпись «Карта программы» уступает место видам:
-         три кнопки важнее названия, которое и так видно по контексту. */
       '@media (max-width:420px){',
         '.mk-map-views button{padding:5px 6px;font-size:11px}',
         '.mk-map-title{font-size:13px}',
       '}'
     ].join('');
     document.head.appendChild(st);
+  }
+
+  /* ---------- уборка внутри карты ----------
+     Внутри рамки лишние кнопки: нижняя «Скопировать граф для чата»
+     дублирует «Скопировать текст» в виде «Граф», а ссылка «Показать»
+     после отправки никуда не ведёт — результат и так виден
+     в калькуляторе на соседней вкладке.
+
+     Правим не саму карту, а её документ: iframe с того же адреса,
+     поэтому contentDocument доступен. На отдельной странице, где
+     карта открывается сама по себе, обе кнопки остаются — там они
+     не дублируются и ссылка ведёт на калькулятор по-настоящему. */
+  function embedCss(fr) {
+    if (!fr) fr = document.getElementById(FRAME_ID);
+    if (!fr) return false;
+    try {
+      var doc = fr.contentDocument;
+      if (!doc || !doc.head) return false;
+      if (doc.getElementById('mkMapEmbedCss')) return true;
+
+      var st = doc.createElement('style');
+      st.id = 'mkMapEmbedCss';
+      st.textContent = [
+        /* дубль кнопки графа в нижней карточке */
+        '#mmBtn{display:none!important}',
+        /* ссылка «Показать» в зелёной плашке — ведёт на «#» */
+        '#mmBox a[href="#"]{display:none!important}'
+      ].join('');
+      doc.head.appendChild(st);
+      return true;
+    } catch (e) { return false; }
   }
 
   /* ---------- разметка ---------- */
@@ -217,9 +267,13 @@
     });
     head.appendChild(fold);
 
+    /* Короткая подпись: полное название обрезалось на телефоне,
+       поэтому оно ушло в подсказку. */
     var title = document.createElement('div');
     title.className = 'mk-map-title';
-    title.textContent = 'Карта программы';
+    title.textContent = 'Карта';
+    title.title = 'Карта программы';
+    title.setAttribute('aria-label', 'Карта программы');
     head.appendChild(title);
 
     var seg = document.createElement('div');
@@ -260,6 +314,13 @@
     fr.id = FRAME_ID;
     fr.setAttribute('title', 'Карта программы');
     fr.setAttribute('src', PAGE + '?embed=1&view=' + getView());
+
+    /* Уборка сразу после загрузки документа карты и ещё раз чуть позже:
+       карта подгружает модули асинхронно, и часть разметки появляется
+       после первого load. Повторный вызов безвреден — стиль ставится
+       один раз, по id. */
+    fr.addEventListener('load', function () { embedCss(fr); });
+
     body.appendChild(fr);
 
     panel.appendChild(body);
@@ -423,7 +484,10 @@
 
     if (d.type === 'mapready') {
       /* Карта загрузилась: отдаём ей текущий вид и, если в памяти
-         калькулятора что-то есть, коды. */
+         калькулятора что-то есть, коды. Заодно ещё раз ставим
+         уборку — документ карты к этому моменту точно готов. */
+      embedCss(document.getElementById(FRAME_ID));
+
       var fr = document.getElementById(FRAME_ID);
       if (fr && fr.contentWindow) {
         try {
@@ -463,8 +527,9 @@
     if (fr) {
       /* Страховка: если mapready потерялся (карта пришла из кэша и
          отправила его раньше, чем мы повесили слушатель), пробуем
-         через полторы секунды сами. */
+         через полторы секунды сами — и вид, и уборку. */
       setTimeout(function () {
+        embedCss(fr);
         if (fr.contentWindow) {
           try { fr.contentWindow.postMessage({ type: 'mapview', view: getView() }, '*'); } catch (e) {}
         }
@@ -490,6 +555,7 @@
     /* Коды из памяти калькулятора — в карту. Панель открывается
        не пустой: там сразу то, что лежит в памяти прямо сейчас. */
     setTimeout(function () {
+      embedCss(document.getElementById(FRAME_ID));
       var okCodes = pushCodes();
       if (opts && opts.view) setView(opts.view, true);
       if (!okCodes && opts && opts.quiet !== true) {
