@@ -1,51 +1,47 @@
 /* =========================================================
-   pmk61ext / key61.js  v6
+   pmk61ext / key61.js  v7
    Виртуальная клавиатура МК-61 для страницы asm-page.html.
 
-   ЧТО НОВОГО В v6
+   ЧТО ИСПРАВЛЕНО В v7 (по сравнению с v6)
 
-   1. ДВУХЭТАПНЫЙ ВВОД (двойной тап).
-      Первый тап по кнопке: она подсвечивается, и в строке над сеткой
-      появляется ПОЛНОЕ название команды и пояснение, что она делает.
-      Вставки ещё нет.
-      Второй тап по той же кнопке: команда вставляется в текст.
-      Тап по другой кнопке переносит подсветку на неё.
+   1. СТРЕЛКИ ОСТАЮТСЯ НА МЕСТЕ В ЛЮБОМ РЕЖИМЕ.
+      В v6 режимы выбора (регистр, второй байт F0, метка перехода)
+      делали ранний return и не вызывали renderTabs() — вместе с
+      вкладками исчезал ряд стрелок. Теперь верхний ряд рисуется
+      всегда, до содержимого.
 
-      Одинарным нажатием работают только:
-        — вкладки слоёв (Осн / F / K / Перех / АБВ / ABC);
-        — шесть стрелок ◀ ▶ ▲ ▼ ⇤ ⇥;
-        — общий ряд: «пробел», «⏎», «⌫»;
-        — кнопки «метка», «F», «K»;
-        — выбор внутри команды (регистр, байт F0, метка перехода)
-          и кнопка «← назад» — это уже второй этап команды.
+   2. ПОДСВЕТКА ВСЕГДА СООТВЕТСТВУЕТ ВЫБОРУ.
+      В v6 render() обнулял только selEl, а selTok оставался. После
+      перерисовки кнопка уже не была синей, но второй тап по ней
+      всё равно вставлял команду — «нажал один раз, а вставилось».
+      Теперь очистка выбора полная: обнуляются и selTok, и selEl.
 
-   2. ВЕРХНИЙ РЯД В ОДНУ СТРОКУ.
-      Раньше вкладки и стрелки переносились на две строки и налезали
-      друг на друга. Теперь всё в одном ряду: вкладки слева (при
-      нехватке места прокручиваются вбок), стрелки справа, размер
-      кнопок одинаковый.
+   3. ПРОКРУТКА ЛЕНТЫ НЕ СБРАСЫВАЕТСЯ.
+      При каждой перерисовке верхний ряд откатывался в начало, и
+      приходилось заново тянуть вбок, чтобы добраться до стрелок.
+      Теперь позиция прокрутки запоминается и восстанавливается.
 
-   3. БУКВЕННЫЕ СЛОИ КАК НА СИСТЕМНОЙ КЛАВИАТУРЕ Android.
-      «АБВ»: ЙЦУКЕНГШЩЗХ (11) / ФЫВАПРОЛДЖЭ (10) / ЯЧСМИТЬБЮ (9),
-      ряды центрированы. «ABC»: QWERTYUIOP (10) / ASDFGHJKL (9) /
-      ZXCVBNM (7).
-      Символы «_ - . : ; # /» переехали в слой «Перех» — для имён
-      меток и комментариев.
+   4. УБРАНА ДУБЛИРУЮЩАЯ ПРОВЕРКА SINGLE.
+      В onPress одна и та же проверка стояла дважды.
 
-   ЧТО СОХРАНЕНО ИЗ v5
+   ЧТО СОХРАНЕНО ИЗ v6
 
-   Три ряда на слой, общий ряд внизу, выбор регистра, байта F0 и
-   метки из текста, нажатия на pointerdown с preventDefault.
+   Двухэтапный ввод: первый тап показывает название и пояснение,
+   второй вставляет. Общий ряд «пробел / ⏎ / ⌫» один на все слои.
+   Три ряда на слой. Буквы как на Android: ЙЦУКЕНГШЩЗХ (11) /
+   ФЫВАПРОЛДЖЭ (10) / ЯЧСМИТЬБЮ (9) и QWERTYUIOP / ASDFGHJKL /
+   ZXCVBNM. Выбор регистра, байта F0 и метки из текста.
 
    КАК СВЯЗАНО СО СТРАНИЦЕЙ
 
    Нужен window.MKAsmPage с методами insertToken, insertPlain,
-   backspace, newline, space, getText, move.
+   backspace, newline, space, getText. Стрелки (data-move)
+   обрабатывает сама страница.
    ========================================================= */
 (function (global) {
   'use strict';
 
-  var VERSION = 6;
+  var VERSION = 7;
 
   var REGS = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C', 'D', 'E'];
 
@@ -249,6 +245,8 @@
   var selTok = null;      /* выбранная (первый тап) кнопка */
   var selEl = null;
 
+  var HINT = 'Тапни кнопку — здесь появится её название, второй тап вставит';
+
   function api() {
     return (global.MKAsmPage && typeof global.MKAsmPage === 'object') ? global.MKAsmPage : null;
   }
@@ -353,7 +351,7 @@
     if (selEl && selEl.classList) selEl.classList.remove('sel');
     selTok = null;
     selEl = null;
-    clearPreview('Тапни кнопку — здесь появится её название, второй тап вставит');
+    clearPreview(HINT);
   }
 
   /* ---------- выбор внутри команды ---------- */
@@ -420,7 +418,8 @@
     s.id = 'k61-style';
     s.textContent = [
       /* верхний ряд: одна строка, вкладки прокручиваются, стрелки справа */
-      '.k61 .k61-tabs{display:flex;flex-wrap:nowrap;align-items:center;gap:4px;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;margin-bottom:6px;padding-bottom:2px}',
+      '.k61 .k61-tabs{display:flex;flex-wrap:nowrap;align-items:center;gap:4px;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none;margin-bottom:6px;padding-bottom:2px}',
+      '.k61 .k61-tabs::-webkit-scrollbar{height:0;display:none}',
       '.k61 .k61-tab{flex:0 0 auto;padding:6px 8px;font-size:12px;line-height:1.1;border-radius:8px}',
       '.k61 .k61-nav{flex:0 0 auto;display:flex;gap:2px;margin-left:auto;padding-left:4px}',
       '.k61 .k61-move{flex:0 0 auto;width:26px;height:28px;padding:0;font-size:12px;line-height:26px;text-align:center;border-radius:7px}',
@@ -456,7 +455,7 @@
     return b;
   }
 
-  function renderTabs() {
+  function renderTabs(keepScroll) {
     var bar = document.createElement('div');
     bar.className = 'k61-tabs';
 
@@ -481,6 +480,8 @@
     bar.appendChild(nav);
 
     root.appendChild(bar);
+    if (keepScroll) bar.scrollLeft = keepScroll;
+    return bar;
   }
 
   function renderRows(rows, cls) {
@@ -510,49 +511,62 @@
     root.appendChild(g);
   }
 
+  /* заголовок режима выбора: имя команды + что делать дальше */
+  function modeHead(cmd, tail) {
+    prevEl.innerHTML = '';
+    var b = document.createElement('b');
+    b.textContent = cmd;
+    var s = document.createElement('span');
+    s.textContent = ' — ' + tail;
+    prevEl.appendChild(b);
+    prevEl.appendChild(s);
+    prevEl.classList.add('on');
+  }
+
+  function renderBack() {
+    var b = btn('← назад', 'k61-back');
+    b.setAttribute('data-back', '1');
+    root.appendChild(b);
+  }
+
   function render() {
     if (!root) return;
+
+    /* сохраняем прокрутку ленты вкладок: иначе она откатывается в начало */
+    var oldTabs = root.querySelector ? root.querySelector('.k61-tabs') : null;
+    var keepScroll = oldTabs ? oldTabs.scrollLeft : 0;
+
     root.innerHTML = '';
+
+    /* полная очистка выбора: и токен, и элемент (в v6 здесь оставался selTok) */
+    selTok = null;
     selEl = null;
+
+    /* верхний ряд со вкладками и стрелками — теперь ВСЕГДА, в любом режиме */
+    renderTabs(keepScroll);
 
     prevEl = document.createElement('div');
     prevEl.className = 'k61-prev';
     root.appendChild(prevEl);
 
     if (pending && pending.kind === 'reg') {
-      var b0 = document.createElement('div');
-      b0.className = 'k61-prev on';
-      b0.innerHTML = '<b>' + pending.cmd + '</b><span> — выбери номер регистра</span>';
-      root.replaceChild(b0, prevEl);
-      prevEl = b0;
+      modeHead(pending.cmd, 'выбери номер регистра');
       renderRows(REG_ROWS);
-      var b1 = btn('← назад', 'k61-back');
-      b1.setAttribute('data-back', '1');
-      root.appendChild(b1);
+      renderBack();
       renderCommon();
       return;
     }
 
     if (pending && pending.kind === 'byte') {
-      var b2 = document.createElement('div');
-      b2.className = 'k61-prev on';
-      b2.innerHTML = '<b>F0</b><span> — выбери второй байт команды</span>';
-      root.replaceChild(b2, prevEl);
-      prevEl = b2;
+      modeHead('F0', 'выбери второй байт команды');
       renderRows(BYTE_ROWS);
-      var b3 = btn('← назад', 'k61-back');
-      b3.setAttribute('data-back', '1');
-      root.appendChild(b3);
+      renderBack();
       renderCommon();
       return;
     }
 
     if (pending && pending.kind === 'jump') {
-      var b4 = document.createElement('div');
-      b4.className = 'k61-prev on';
-      b4.innerHTML = '<b>' + pending.cmd + '</b><span> — выбери метку или адрес</span>';
-      root.replaceChild(b4, prevEl);
-      prevEl = b4;
+      modeHead(pending.cmd, 'выбери метку или адрес');
 
       var names = labels();
       if (!names.length) {
@@ -572,14 +586,10 @@
           root.appendChild(row);
         }
       }
-      var b5 = btn('← назад', 'k61-back');
-      b5.setAttribute('data-back', '1');
-      root.appendChild(b5);
+      renderBack();
       renderCommon();
       return;
     }
-
-    renderTabs();
 
     var cur = null;
     for (var k = 0; k < LAYERS.length; k++) if (LAYERS[k].id === layer) cur = LAYERS[k];
@@ -587,7 +597,7 @@
     renderRows(cur.rows, cur.cls || '');
     renderCommon();
 
-    clearPreview('Тапни кнопку — здесь появится её название, второй тап вставит');
+    clearPreview(HINT);
   }
 
   /* ---------- события ---------- */
@@ -597,7 +607,7 @@
   function onPress(ev) {
     var t = ev.target;
     if (!t || !t.closest) return;
-    var el = t.closest('.k61-key, .k61-tab');
+    var el = t.closest('.k61-key, .k61-tab, .k61-move');
     if (!el) return;
     ev.preventDefault();
 
@@ -605,6 +615,9 @@
 
     var lay = el.getAttribute('data-layer');
     if (lay) { layer = lay; pending = null; dropSel(); render(); return; }
+
+    /* стрелку обрабатывает страница (asm-page.html по data-move) */
+    if (el.getAttribute('data-move')) return;
 
     var jump = el.getAttribute('data-jump');
     if (jump) { chooseJump(jump); return; }
@@ -616,9 +629,8 @@
     if (pending && pending.kind === 'reg') { chooseReg(k); return; }
     if (pending && pending.kind === 'byte') { chooseByte(k); return; }
 
-    /* кнопки без подтверждения */
-    if (SINGLE[k] && k !== 'метка' && k !== 'F' && k !== 'K') { onKey(k); return; }
-    if (k === 'метка' || k === 'F' || k === 'K') { onKey(k); return; }
+    /* кнопки без подтверждения — одна проверка вместо двух */
+    if (SINGLE[k]) { onKey(k); return; }
 
     /* двухэтапный ввод: первый тап — показать название, второй — вставить */
     if (selTok === k) {
@@ -636,7 +648,7 @@
     if (!container) return false;
     injectStyle();
     root = container;
-    if (root.className.indexOf('k61') < 0){
+    if (root.className.indexOf('k61') < 0) {
       root.className = (root.className ? root.className + ' ' : '') + 'k61';
     }
     root.addEventListener(PRESS, onPress, { passive: false });
@@ -665,7 +677,7 @@
     regCmds: REG_CMDS,
     jumps: JUMPS,
     moves: MOVES,
-    setLayer: function (id) { layer = id; dropSel(); render(); },
+    setLayer: function (id) { layer = id; pending = null; dropSel(); render(); },
     pending: function () { return pending; },
     selected: function () { return selTok; }
   };
