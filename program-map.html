@@ -165,46 +165,30 @@
 </div>
 
 <div class="foot">
-  Версия страницы: <span class="ver">9</span> ·
+  Версия страницы: <span class="ver">10</span> ·
   версия карты: <span class="ver" id="mvver">загружаю…</span> ·
   программ в списке: <span id="mvlib">…</span> ·
   <span id="mvmode">…</span>.
 </div>
 
 <script>
-/* Загрузка модулей без ручных номеров версии.
-   На сайте (http/https) каждое открытие страницы — новый адрес для каждого
-   файла, поэтому браузер не может отдать старую копию из кэша.
-   При открытии с телефона из файла (file://) интернета и кэша нет вовсе,
-   поэтому метка времени не добавляется: локальные адреса с «?t=» часть
-   браузеров ищет как отдельный файл и не находит. */
-(function () {
-  'use strict';
-  var FILES = ['core.js', 'disasm61.js', 'analyze61.js', 'codes-addr.js', 'shelf.js', 'map-view.js'];
-  var stamp = String(Date.now());
-  var LOCAL = (location.protocol === 'file:');
-  window.__pmStamp = stamp;
-  window.__pmLocal = LOCAL;
-
-  function load(done) {
-    var i = 0;
-    (function next() {
-      if (i >= FILES.length) { done(); return; }
-      var s = document.createElement('script');
-      s.src = FILES[i++] + (LOCAL ? '' : '?t=' + stamp);
-      s.onload = next;
-      s.onerror = next;      /* отсутствие файла не должно вешать страницу */
-      document.head.appendChild(s);
-    })();
-  }
-
-  document.addEventListener('DOMContentLoaded', function () {
-    load(function () {
-      if (typeof window.__pmStart === 'function') window.__pmStart();
-    });
-  });
-})();
+/* ---------- v10: подключение модулей обычными тегами ----------
+   Раньше карта грузила свои шесть модулей сама, цепочкой:
+   следующий файл — только после onload предыдущего, и старт страницы
+   висел на конце этой цепочки. В WebView (APK) и в однофайловой
+   сборке цепочка обрывалась — карта оставалась пустой и молчала.
+   Теперь всё как в редакторе (asm-page.html): обычные теги, браузер
+   грузит по порядку сам, старт — отдельным шагом ниже. */
+window.__pmStamp = String(Date.now());
+window.__pmLocal = (location.protocol === 'file:');
 </script>
+
+<script src="core.js"></script>
+<script src="disasm61.js"></script>
+<script src="analyze61.js"></script>
+<script src="codes-addr.js"></script>
+<script src="shelf.js"></script>
+<script src="map-view.js"></script>
 
 <script>
 window.__pmStart = function () {
@@ -1019,6 +1003,35 @@ window.__pmStart = function () {
 
   tellReady();
 };
+</script>
+
+<script>
+/* ---------- запуск ----------
+   Старт отдельным шагом, а не по цепочке загрузки: модули уже
+   подключены тегами выше, документ разобран. Если бы карта ждала
+   DOMContentLoaded, а событие уже прошло, она осталась бы немой —
+   поэтому проверяем готовность и при необходимости запускаем сразу. */
+(function () {
+  'use strict';
+
+  function start() {
+    if (typeof window.__pmStart === 'function') {
+      try { window.__pmStart(); } catch (e) {
+        var box = document.getElementById('out');
+        if (box) {
+          box.innerHTML = '<div class="warn">Карта не запустилась: <b>' +
+            String((e && e.message) ? e.message : e) + '</b></div>';
+        }
+      }
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', start);
+  } else {
+    start();
+  }
+})();
 </script>
 </body>
 </html>
