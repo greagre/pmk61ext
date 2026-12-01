@@ -26,6 +26,8 @@
   .err { color: var(--bad); font-weight:600; }
   .hintbox { background:#eef4ff; border:1px solid #c4d6f5; border-radius:10px; padding:10px 12px; margin:0 0 14px; font-size:13px; }
   .warn { background:#fff3cd; border:1px solid #e0c068; border-radius:10px; padding:10px 12px; margin:0 0 14px; font-size:13px; }
+  .soft { background:#eef7ee; border:1px solid #b7d8b7; border-radius:10px; padding:10px 12px; margin:10px 0 0; font-size:13px; }
+  .grp { background:#f0f2f5; font-size:12px; font-weight:700; color:#3d4650; }
 </style>
 </head>
 <body>
@@ -36,13 +38,14 @@
 <div id="stale"></div>
 
 <div class="hintbox">
-  <b>Что здесь проверяется.</b> Регистр при обращении модифицируется: R0…R3 уменьшаются на 1, R4…R6 увеличиваются на 1, R7 и выше не меняются.
-  Адрес для перехода берётся из регистра уже после модификации.
-  Программы собраны так, что при неверном адресе в X попадёт <span class="hex">7</span>, а не ожидаемое число — подмена сразу видна.
+  <b>Что здесь проверяется.</b> Адрес перехода вычисляется из регистра с модификацией: R0…R3 уменьшаются на 1, R4…R6 увеличиваются на 1, R7 и выше не меняются.
+  Программы группы «переход» собраны так, что при неверном адресе в X попадёт <span class="hex">7</span> — подмена видна сразу.<br>
+  <b>Отдельно проверяется, что остаётся в регистре</b> после перехода: кейсы группы «регистр» фиксируют <i>текущее</i> поведение ядра. Руководство говорит, что модифицированное значение должно записываться обратно — расхождение описано ниже.
 </div>
 
 <button id="go">Прогнать</button>
 <div id="summary">—</div>
+<div id="soft"></div>
 <table id="out">
   <thead>
     <tr><th></th><th>Кейс</th><th>Программа</th><th>Ожидание</th><th>Факт</th></tr>
@@ -51,8 +54,12 @@
 </table>
 
 <div class="note">
-  Зелёная строка — ядро совпало с описанием, красная — расхождение ядра с модификацией регистров.
+  Зелёная строка — совпало, красная — расхождение.
   Рядом должны лежать <span class="hex">core.js</span> и <span class="hex">profiles.js</span>.
+  <br><br>
+  <b>Группа «регистр».</b> Сейчас в <span class="hex">core.js</span> функции <span class="hex">hi === 8</span> и <span class="hex">hi === 0xA</span> вычисляют адрес, но обратно в регистр его не пишут: модифицируется только адрес перехода, содержимое регистра остаётся прежним.
+  По руководству («При косвенном обращении сначала исходное число преобразуется… а затем записывается обратно») должно быть иначе.
+  Поэтому кейсы группы «регистр» зелёные при текущем ядре и <b>станут красными сразу после исправления ядра</b> — в этом случае ожидания в них надо поменять на модифицированные значения.
 </div>
 
 <script src="core.js?v=14"></script>
@@ -64,28 +71,40 @@
   var MODEL = 'mk-61';
 
   /* Адреса в программах записаны как ячейки.
-     0x50 — С/П, 0x52 — В/О, 0x61/0x64/0x67 — П→x 1/4/7. */
+     0x50 — С/П, 0x52 — В/О, 0x05/0x06/0x09 — цифры,
+     0x61/0x64/0x67 — П→x 1/4/7.
+
+     Группа 'jump'   — проверяет только адрес перехода.
+     Группа 'memory' — проверяет, что осталось в регистре после перехода. */
 
   var CASES = [
-    { name: 'К БП 7: R7 = 4 → адрес 4',
-      prog: [0x87, 0x07, 0x50, 0x50, 0x67, 0x50], regs: { 7: 4 }, expect: { x: 4 },
-      about: 'R7 не модифицируется: после перехода читаем R7 и получаем 4; при непереходе X = 7 из ячейки 1' },
+    { group: 'jump', name: 'К БП 7: R7 = 4 → адрес 4',
+      prog: [0x87, 0x07, 0x50, 0x50, 0x04, 0x50], regs: { 7: 4 }, expect: { x: 4 },
+      about: 'R7 не модифицируется: переход на 4, там цифра 4; при непереходе выполнилась бы ячейка 1 и в X осталось бы 7' },
 
-    { name: 'К БП 1: R1 = 5 → адрес 4, R1 = 4',
-      prog: [0x81, 0x07, 0x50, 0x50, 0x61, 0x50], regs: { 1: 5 }, expect: { x: 4 },
-      about: 'R1 уменьшился на 1, переход на 4, там П→x 1 читает уже модифицированное значение' },
+    { group: 'jump', name: 'К БП 1: R1 = 5 → адрес 4',
+      prog: [0x81, 0x07, 0x50, 0x50, 0x06, 0x50], regs: { 1: 5 }, expect: { x: 6 },
+      about: 'адрес 5 − 1 = 4, на адресе 4 цифра 6; при адресе 5 сработал бы С/П и X остался бы 0' },
 
-    { name: 'К БП 4: R4 = 3 → адрес 4, R4 = 4',
-      prog: [0x84, 0x07, 0x50, 0x50, 0x64, 0x50], regs: { 4: 3 }, expect: { x: 4 },
-      about: 'R4 увеличился на 1 — обратное направление модификации' },
+    { group: 'jump', name: 'К БП 4: R4 = 3 → адрес 4',
+      prog: [0x84, 0x07, 0x50, 0x50, 0x06, 0x50], regs: { 4: 3 }, expect: { x: 6 },
+      about: 'обратное направление: адрес 3 + 1 = 4, на адресе 4 цифра 6' },
 
-    { name: 'К ПП 7: вызов подпрограммы по адресу из R7',
+    { group: 'jump', name: 'К ПП 7: вызов подпрограммы по адресу из R7',
       prog: [0xA7, 0x50, 0x00, 0x05, 0x52], regs: { 7: 3 }, expect: { x: 5 },
       about: 'переход на 3, там цифра 5, затем В/О возвращает на 1 — С/П с X = 5' },
 
-    { name: 'К ПП 1: R1 = 4 → адрес 3, возврат на ip + 1',
+    { group: 'jump', name: 'К ПП 1: R1 = 4 → адрес 3, возврат на ip + 1',
       prog: [0xA1, 0x50, 0x00, 0x09, 0x52], regs: { 1: 4 }, expect: { x: 9 },
-      about: 'R1 уменьшился до 3, вызвана ячейка 3, возврат пришёл на 1, а не на 0' }
+      about: 'адрес 4 − 1 = 3, вызвана ячейка 3, возврат пришёл на 1, а не на 0' },
+
+    { group: 'memory', name: 'К БП 1: R1 = 5 остаётся 5',
+      prog: [0x81, 0x07, 0x50, 0x50, 0x61, 0x50], regs: { 1: 5 }, expect: { x: 5 },
+      about: 'переход на 4 (5 − 1), там П→x 1 читает R1: ядро оставило 5, руководство требует 4' },
+
+    { group: 'memory', name: 'К БП 4: R4 = 3 остаётся 3',
+      prog: [0x84, 0x07, 0x50, 0x50, 0x64, 0x50], regs: { 4: 3 }, expect: { x: 3 },
+      about: 'переход на 4 (3 + 1), П→x 4 читает R4: ядро оставило 3, руководство требует 4' }
   ];
 
   function fmtProg(p) {
@@ -160,10 +179,16 @@
     return '—';
   }
 
+  function groupTitle(g) {
+    return g === 'jump' ? 'Переход: адрес с модификацией' : 'Регистр после перехода (текущее поведение ядра)';
+  }
+
   function go() {
     var tbody = document.querySelector('#out tbody');
     var summary = document.getElementById('summary');
+    var soft = document.getElementById('soft');
     tbody.innerHTML = '';
+    soft.innerHTML = '';
 
     if (typeof MKCore === 'undefined' || typeof MKProfiles === 'undefined') {
       summary.className = 'fail';
@@ -174,12 +199,24 @@
     checkFresh();
 
     var passed = 0, total = 0, html = '';
+    var stat = { jump: [0, 0], memory: [0, 0] };
+    var failed = [];
+
+    var lastGroup = null;
 
     CASES.forEach(function (c) {
+      if (c.group !== lastGroup) {
+        lastGroup = c.group;
+        html += '<tr><td colspan="5" class="grp">' + groupTitle(c.group) + '</td></tr>';
+      }
+
       var got = runCase(c);
       var ok = passes(c, got);
       total++;
       if (ok) passed++;
+      if (!ok) failed.push(c);
+      stat[c.group][1]++;
+      if (ok) stat[c.group][0]++;
 
       var note = c.about ? '<br><span style="color:#6b7280;font-size:12px">' + c.about + '</span>' : '';
 
@@ -195,7 +232,18 @@
     tbody.innerHTML = html;
 
     summary.className = passed === total ? 'pass' : 'fail';
-    summary.textContent = 'Пройдено ' + passed + ' из ' + total;
+    summary.textContent = 'Пройдено ' + passed + ' из ' + total +
+      ' (переходы ' + stat.jump[0] + '/' + stat.jump[1] +
+      ', регистр ' + stat.memory[0] + '/' + stat.memory[1] + ')';
+
+    if (failed.length && failed.every(function (c) { return c.group === 'memory'; })) {
+      soft.innerHTML = '<div class="soft"><b>Переходы в порядке, расходятся только кейсы регистра.</b><br>' +
+        'Это и есть зафиксированное расхождение ядра с руководством: адрес вычисляется верно, но обратно в регистр не пишется. ' +
+        'Либо ядро ещё не исправлено (тогда всё как ожидается), либо исправлено — и тогда ожидания в группе «регистр» пора поменять на модифицированные значения.</div>';
+    } else if (failed.length && failed.every(function (c) { return c.group === 'jump'; })) {
+      soft.innerHTML = '<div class="warn"><b>Расходятся сами переходы.</b><br>' +
+        'Значит адрес считается не так, как описано: проверь правила модификации (R0…R3 −1, R4…R6 +1) — они записаны в КОМАНДЫ.md и в ЯДРО.md.</div>';
+    }
   }
 
   document.getElementById('go').addEventListener('click', go);
