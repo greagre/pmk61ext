@@ -22,11 +22,12 @@
   #indwrap{background:#0b1412;border:1px solid #2d4a40;border-radius:12px;padding:8px 6px}
   #ind{display:flex;justify-content:center;gap:2px;overflow:hidden}
   #ind div{flex:1 1 0;max-width:30px;min-height:36px;display:flex;align-items:center;justify-content:center;
-    background:var(--ind);border-radius:3px;font:600 24px/1 monospace;font-style:italic;color:var(--indtxt)}
+    background:var(--ind);border-radius:3px;font:600 24px/1 monospace;font-style:italic;color:var(--indtxt);
+    transition:color .08s}
   #ind div.off{color:#2f5c50}
   #diag{margin:6px 2px 10px;font:11px/1.45 monospace;color:var(--dim);word-wrap:break-word}
   #keys{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
-  .k{border:0;border-radius:9px;padding:0;height:48px;font:700 17px/1 monospace;background:var(--key);color:var(--keytxt);
+  .k{border:0;border-radius:9px;padding:0;height:50px;font:700 17px/1 monospace;background:var(--key);color:var(--keytxt);
      box-shadow:0 3px 0 #9aa6b2;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:1px;user-select:none}
   .k:active{transform:translateY(2px);box-shadow:0 1px 0 #9aa6b2}
   .k small{font:600 9px/1 sans-serif;opacity:.8}
@@ -55,7 +56,7 @@
 
 <p class="cap">ИНДИКАТОР</p>
 <div id="indwrap"><div id="ind"></div></div>
-<div id="diag">яäдро: загрузка…</div>
+<div id="diag">ядро: загрузка…</div>
 
 <p class="cap">КЛАВИАТУРА</p>
 <div id="keys"></div>
@@ -84,6 +85,9 @@
     ['0','2;1','','10ˣ'],     [',','7;8','',''],        ['/−/','8;8','','АВТ'],
     ['ВП','9;8','','ПРГ'],    ['Cx','10;8','cx','']
   ];
+
+  /* модели в том порядке, в каком их создаёт оригинал */
+  var MODELS = ['МК-61','_МК-61','Б3-34','МК-54','МК-56','Феликс-М','НЛ-10М','Счёты'];
 
   var fr   = document.getElementById('engine');
   var msg  = document.getElementById('msg');
@@ -144,45 +148,66 @@
     return { id: r[1], el: val };
   });
 
-  /* ---------- знакоместа нужной модели ---------- */
-  function znamesta(){
-    var inCalc = doc.querySelectorAll('#Калькулятор .знакоместо');
-    if (inCalc.length >= 12) return inCalc;
+  /* ---------- активная модель ----------
+     Оригинал держит в документе сразу все корпуса (МК-61, Б3-34, МК-54, МК-56):
+     это 4 x 12 = 48 знакомест. Читать надо только видимый корпус,
+     иначе индикатор показывает чужую модель и «не зажигается». */
+  function activeRoot(){
+    if (!doc) return null;
+    for (var i = 0; i < MODELS.length; i++) {
+      var el = doc.getElementById(MODELS[i]);
+      if (el && el.getClientRects().length) return el;
+    }
+    /* запасной путь: любой видимый предок знакоместа */
+    var any = doc.querySelector('.знакоместо');
+    if (any) {
+      var p = any;
+      while (p && p.querySelectorAll && p.querySelectorAll('.знакоместо').length < 12) p = p.parentElement;
+      if (p && p.querySelectorAll('.знакоместо').length >= 12) return p;
+    }
+    var c = doc.getElementById('Калькулятор');
+    return c || doc.body;
+  }
+
+  function znamesta(root){
+    var list = root ? root.querySelectorAll('.знакоместо') : [];
+    if (list.length >= 12) return list;
+    /* совсем запасной вариант — видимые знакоместа по всему документу */
     var all = doc.querySelectorAll('.знакоместо');
     var vis = [];
-    for (var i = 0; i < all.length; i++) {
-      if (all[i].offsetParent) vis.push(all[i]);
-    }
+    for (var i = 0; i < all.length; i++) if (all[i].getClientRects().length) vis.push(all[i]);
     return vis.length >= 12 ? vis : all;
   }
 
-  function countButtons(){
-    return doc.querySelectorAll('[data-кнопка]').length;
+  function countButtons(root){
+    return (root || doc).querySelectorAll('[data-кнопка]').length;
   }
 
   /* ---------- нажатие ---------- */
   function press(xy){
     if (!doc) return;
-    var el = doc.querySelector('#Калькулятор [data-кнопка="' + xy + '"]')
-          || doc.querySelector('#МК-61 [data-кнопка="' + xy + '"]')
-          || doc.querySelector('#Б3-34 [data-кнопка="' + xy + '"]')
+    var root = activeRoot();
+    var el = (root && root.querySelector('[data-кнопка="' + xy + '"]'))
           || doc.querySelector('[data-кнопка="' + xy + '"]');
     if (!el) { msg.textContent = 'В ядре не нашлась кнопка ' + xy; return; }
     presses++;
     try {
       el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
       el.dispatchEvent(new MouseEvent('mouseup',   { bubbles: true, cancelable: true }));
+      el.dispatchEvent(new MouseEvent('click',     { bubbles: true, cancelable: true }));
     } catch (e) {
       if (el.onmousedown) el.onmousedown({ target: el, preventDefault: function(){} });
     }
-    setTimeout(refresh, 40);
+    setTimeout(refresh, 30);
+    setTimeout(refresh, 120);
   }
 
   /* ---------- чтение состояния ядра ---------- */
   function refresh(){
     if (!doc) return;
     try {
-      var zm = znamesta();
+      var root = activeRoot();
+      var zm = znamesta(root);
       for (var i = 0; i < cells.length; i++) {
         var v = zm[i] ? String(zm[i].value || '').trim() : '';
         if (v) { cells[i].textContent = v; cells[i].className = ''; }
@@ -193,7 +218,9 @@
         var v = el ? (el.value || '') : '';
         if (p.el.textContent !== v) p.el.textContent = v;
       });
-      diag.textContent = 'ядро: ок · знакомест ' + zm.length + ' · кнопок ' + countButtons() + ' · нажатий ' + presses;
+      diag.textContent = 'ядро: ок · модель ' + (root && root.id ? root.id : '—')
+        + ' · знакомест ' + zm.length + ' · кнопок ' + countButtons(root)
+        + ' · нажатий ' + presses;
     } catch (e) {
       diag.textContent = 'ядро: ошибка чтения — ' + e.message;
     }
@@ -202,7 +229,9 @@
   /* ---------- питание ---------- */
   function powerOn(){
     if (!doc) return;
-    var p = doc.querySelector('[data-название="ВКЛ"]');
+    var root = activeRoot();
+    var p = (root && root.querySelector('[data-название="ВКЛ"]'))
+          || doc.querySelector('[data-название="ВКЛ"]');
     if (p) { try { p.click(); } catch (e) {} }
     setTimeout(refresh, 150);
   }
@@ -242,7 +271,7 @@
     refresh();
     powerOn();
     if (timer) clearInterval(timer);
-    timer = setInterval(refresh, 200);
+    timer = setInterval(refresh, 150);
   }
 
   function waitReady(tries){
