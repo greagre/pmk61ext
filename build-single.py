@@ -29,6 +29,14 @@
        Теперь содержимое таких страниц встраивается в файл как srcdoc,
        а маленький патч подменяет src на srcdoc в момент создания рамки.
 
+  v4 — ОШИБКА v3: экранирование применялось и к готовому HTML-документу
+       страницы-рамки. Закрывающие </script> превращались в <\/script,
+       теги переставали закрываться, и вся страница внутри рамки
+       становилась одним незакрытым скриптом — «Редактор» и «Карта»
+       показывали пустоту. Теперь страницы инлайнятся и вставляются КАК ЕСТЬ,
+       без js_safe на уровне документа; от закрытия внешнего <script>
+       защищает json.dumps с заменой "</" на "<\/" внутри JS-строки.
+
 Внешние адреса (http:, https:, data:) не трогает.
 Файлы, которых нет, пропускает и сообщает об этом.
 """
@@ -41,6 +49,8 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent
 OUT = ROOT / "mk61ext.html"
+
+VERSION = "v4"
 
 # Страницы, которые открываются внутри рамок (iframe) и должны попасть в файл
 FRAME_PAGES = (
@@ -135,7 +145,11 @@ def read_file(rel):
 
 
 def js_safe(code, name):
-    """Экранирует то, что HTML-парсер принял бы за закрывающий тег."""
+    """Экранирует то, что HTML-парсер принял бы за закрывающий тег.
+
+    Применяется ТОЛЬКО к содержимому <script> и <style>,
+    но не к HTML-документу целиком.
+    """
     n = 0
     for bad, good in (("</script", "<\\/script"), ("</style", "<\\/style")):
         cnt = len(re.findall(re.escape(bad), code, re.I))
@@ -196,9 +210,9 @@ def inline_page(text, depth=0):
         page = read_file(url)
         if page is None:
             return match.group(0)
+        # ВАЖНО: страница вставляется как есть, без js_safe —
+        # иначе её собственные закрывающие теги ломаются.
         page = inline_page(page, depth + 1)
-        page = js_safe(page, clean_url(url))
-        # srcdoc живёт внутри атрибута: & < > " экранируются как HTML-сущности
         escaped_page = html.escape(page, quote=True)
         return '%s srcdoc="%s"' % (head, escaped_page)
 
@@ -214,7 +228,8 @@ def build_frame_pages():
         if page is None:
             continue
         page = inline_page(page, 1)
-        page = js_safe(page, clean_url(name))
+        # ВАЖНО: без js_safe на уровне документа (см. историю v4).
+        # Скрипты внутри уже экранированы при вставке в js_sub.
         pages[clean_url(name)] = page
         print("  + встроена страница: %s (%.1f КБ)" % (name, len(page) / 1024.0))
     return pages
@@ -232,9 +247,9 @@ def main():
     # --- страницы-фреймы + патч подмены ---
     pages = build_frame_pages()
     if pages:
-        # json.dumps экранирует кавычки и переводы строк;
-        # "</" дополнительно превращаем в "<\/", чтобы HTML-парсер
-        # не нашёл внутри данных закрывающий тег скрипта.
+        # json.dumps корректно кодирует строки; заменой "</" на "<\/"
+        # гарантируем, что HTML-парсер не найдёт закрывающий тег внутри данных
+        # (в JS-строке <\/ читается как обычный слеш).
         payload = json.dumps(pages, ensure_ascii=False).replace("</", "<\\/")
         block = ('<script>\n/* Встроенные страницы для рамок (сборка одного файла) */\n'
                  'window.__MK_INLINE_PAGES__ = %s;\n%s\n</script>\n' % (payload, FRAME_PATCH))
@@ -245,7 +260,7 @@ def main():
         else:
             result += block
 
-    stamp = "Собрано build-single.py v3: один файл, без внешних зависимостей."
+    stamp = ("Собрано build-single.py %s: один файл, без внешних зависимостей." % VERSION)
     result = result.replace("<!DOCTYPE html>", "<!DOCTYPE html>\n<!-- %s -->" % stamp, 1)
 
     # Проверка: не осталось ли ссылок на локальные файлы (значит, не вставились)
@@ -258,11 +273,17 @@ def main():
     size = OUT.stat().st_size
 
     print("Готово: %s" % OUT.name)
+    print("Версия сборщика: %s" % VERSION)
     print("Размер: %.1f КБ" % (size / 1024.0))
     if escaped:
-        print("Экранировано опасных закрывающих тегов в файлах:")
+        print("Экранировано опасных закрывающих тегов В КОДЕ:")
         for name, cnt in sorted(escaped.items()):
             print("  - %s: %d" % (name, cnt))
+    # Контроль здоровья: во встроенных страницах не должно быть "<\/script"
+    if "<\\/script" in result:
+        broken = result.count("<\\/script")
+        print("  i в файле есть %d последовательностей <\\/script — это нормально "
+              "внутри JS-строк, но проверь, что страницы не пострадали" % broken)
     if warnings:
         print("Предупреждений: %d" % len(warnings))
         for w in warnings:
