@@ -44,7 +44,7 @@
   #regs span{display:flex;justify-content:space-between;gap:4px;color:var(--dim);background:#131a20;border-radius:6px;padding:4px 6px;min-height:22px}
   #regs b{color:var(--acc);font-weight:600;overflow:hidden;white-space:nowrap}
   #msg{margin-top:10px;color:#ffb4a2;font-size:13px;line-height:1.45}
-  #engine{position:absolute;left:-10000px;top:0;width:700px;height:640px;visibility:hidden}
+  #engine{position:fixed;left:-10000px;top:0;width:700px;height:640px;opacity:0;pointer-events:none}
 </style>
 </head>
 <body>
@@ -71,11 +71,12 @@
 (function(){
   'use strict';
 
+  /* координаты сверены с разметкой оригинала построчно */
   var K = [
     ['F','11;9','f',''],      ['→','7;9','t','x<0'],   ['←','9;9','t','x=0'],
     ['В/О','4;9','t','x≥0'],  ['С/П','2;9','t','x≠0'],
     ['K','10;9','kk',''],     ['П→X','8;9','t','L0'],  ['X→П','6;9','t','L1'],
-    ['БП','3;9','t','x=0'],   ['ПП','5;9','t','x≠0'],
+    ['БП','3;9','t','L2'],    ['ПП','5;9','t','L3'],
     ['7','9;1','','sin'],     ['8','10;1','','cos'],   ['9','11;1','','tg'],
     ['−','3;8','','√'],       ['÷','5;8','','1/x'],
     ['4','6;1','','sin⁻¹'],   ['5','7;1','','cos⁻¹'],  ['6','8;1','','tg⁻¹'],
@@ -86,20 +87,16 @@
     ['ВП','9;8','','ПРГ'],    ['Cx','10;8','cx','']
   ];
 
-  /* модели в том порядке, в каком их создаёт оригинал */
-  var MODELS = ['МК-61','_МК-61','Б3-34','МК-54','МК-56','Феликс-М','НЛ-10М','Счёты'];
-
-  var fr   = document.getElementById('engine');
-  var msg  = document.getElementById('msg');
-  var ind  = document.getElementById('ind');
-  var keys = document.getElementById('keys');
-  var regs = document.getElementById('regs');
-  var diag = document.getElementById('diag');
-  var doc  = null;
+  var fr    = document.getElementById('engine');
+  var msg   = document.getElementById('msg');
+  var ind   = document.getElementById('ind');
+  var keys  = document.getElementById('keys');
+  var regs  = document.getElementById('regs');
+  var diag  = document.getElementById('diag');
+  var doc   = null;
   var timer = null;
   var presses = 0;
 
-  /* ---------- индикатор ---------- */
   var cells = [];
   for (var i = 0; i < 12; i++) {
     var d = document.createElement('div');
@@ -109,7 +106,6 @@
     cells.push(d);
   }
 
-  /* ---------- клавиатура ---------- */
   K.forEach(function(k){
     var b = document.createElement('button');
     b.className = 'k ' + k[2];
@@ -127,7 +123,6 @@
     keys.appendChild(b);
   });
 
-  /* ---------- поле регистров ---------- */
   var R = [
     ['X','С_1'], ['Y','С_2'], ['Z','С_3'], ['T','С_4'], ['X1','С_0'],
     ['R0','Р0'], ['R1','Р1'], ['R2','Р2'], ['R3','Р3'], ['R4','Р4'],
@@ -148,39 +143,40 @@
     return { id: r[1], el: val };
   });
 
-  /* ---------- активная модель ----------
-     Оригинал держит в документе сразу все корпуса (МК-61, Б3-34, МК-54, МК-56):
-     это 4 x 12 = 48 знакомест. Читать надо только видимый корпус,
-     иначе индикатор показывает чужую модель и «не зажигается». */
+  /* ---------- где живой корпус ----------
+     В разметке emulator.html корпуса (#МК-61, #Б3-34, #МК-54, #МК-56)
+     лежат скрытыми (display:none) — это заготовки. Рабочая копия
+     вставляется скриптом в пустую ячейку #Калькулятор, и её же
+     оригинал перерисовывает. Поэтому ищем корпус именно там. */
   function activeRoot(){
     if (!doc) return null;
-    for (var i = 0; i < MODELS.length; i++) {
-      var el = doc.getElementById(MODELS[i]);
-      if (el && el.getClientRects().length) return el;
-    }
-    /* запасной путь: любой видимый предок знакоместа */
-    var any = doc.querySelector('.знакоместо');
-    if (any) {
-      var p = any;
-      while (p && p.querySelectorAll && p.querySelectorAll('.знакоместо').length < 12) p = p.parentElement;
-      if (p && p.querySelectorAll('.знакоместо').length >= 12) return p;
-    }
     var c = doc.getElementById('Калькулятор');
+    if (c && c.querySelectorAll('.знакоместо').length >= 12) return c;
+
+    /* запасной путь: любой контейнер, где есть и знакоместа, и кнопки */
+    var nodes = doc.querySelectorAll('div, td');
+    for (var i = 0; i < nodes.length; i++) {
+      var n = nodes[i];
+      if (n.querySelectorAll('.знакоместо').length >= 12 &&
+          n.querySelectorAll('[data-кнопка]').length >= 20) return n;
+    }
     return c || doc.body;
+  }
+
+  function modelName(root){
+    if (!root) return '—';
+    var t = root.querySelector('table');
+    if (t && t.className) return t.className;
+    var c = root.querySelector('.МК-61, .Б3-34, .МК-56');
+    if (c) return c.className;
+    return root.id || '?';
   }
 
   function znamesta(root){
     var list = root ? root.querySelectorAll('.знакоместо') : [];
     if (list.length >= 12) return list;
-    /* совсем запасной вариант — видимые знакоместа по всему документу */
     var all = doc.querySelectorAll('.знакоместо');
-    var vis = [];
-    for (var i = 0; i < all.length; i++) if (all[i].getClientRects().length) vis.push(all[i]);
-    return vis.length >= 12 ? vis : all;
-  }
-
-  function countButtons(root){
-    return (root || doc).querySelectorAll('[data-кнопка]').length;
+    return all;
   }
 
   /* ---------- нажатие ---------- */
@@ -195,21 +191,21 @@
       el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
       el.dispatchEvent(new MouseEvent('mouseup',   { bubbles: true, cancelable: true }));
       el.dispatchEvent(new MouseEvent('click',     { bubbles: true, cancelable: true }));
-    } catch (e) {
-      if (el.onmousedown) el.onmousedown({ target: el, preventDefault: function(){} });
-    }
+    } catch (e) {}
     setTimeout(refresh, 30);
-    setTimeout(refresh, 120);
+    setTimeout(refresh, 140);
   }
 
-  /* ---------- чтение состояния ядра ---------- */
+  /* ---------- чтение ---------- */
   function refresh(){
     if (!doc) return;
     try {
       var root = activeRoot();
       var zm = znamesta(root);
+      var raw = [];
       for (var i = 0; i < cells.length; i++) {
         var v = zm[i] ? String(zm[i].value || '').trim() : '';
+        raw.push(v);
         if (v) { cells[i].textContent = v; cells[i].className = ''; }
         else   { cells[i].textContent = '8'; cells[i].className = 'off'; }
       }
@@ -218,9 +214,11 @@
         var v = el ? (el.value || '') : '';
         if (p.el.textContent !== v) p.el.textContent = v;
       });
-      diag.textContent = 'ядро: ок · модель ' + (root && root.id ? root.id : '—')
-        + ' · знакомест ' + zm.length + ' · кнопок ' + countButtons(root)
-        + ' · нажатий ' + presses;
+      diag.textContent = 'ядро: ок · корпус ' + modelName(root)
+        + ' · знакомест ' + zm.length
+        + ' · кнопок ' + (root ? root.querySelectorAll('[data-кнопка]').length : 0)
+        + ' · нажатий ' + presses
+        + ' · индикатор «' + raw.join('') + '»';
     } catch (e) {
       diag.textContent = 'ядро: ошибка чтения — ' + e.message;
     }
@@ -282,7 +280,7 @@
       started();
       return;
     }
-    if (tries > 120) {
+    if (tries > 150) {
       msg.textContent = 'Ядро загрузилось, но кнопки в нём не нашлись. Сообщи — поправлю поиск.';
       diag.textContent = 'ядро: нет кнопок';
       return;
@@ -301,7 +299,6 @@
     fr.srcdoc = html;
   });
 
-  /* ---------- кнопки оболочки ---------- */
   document.getElementById('on').addEventListener('click', powerOn);
 
   document.getElementById('reload').addEventListener('click', function(){
