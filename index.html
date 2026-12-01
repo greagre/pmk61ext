@@ -202,7 +202,29 @@
      ПРАВИЛО: версии всех скриптов поднимаются ВМЕСТЕ. Поднял один файл
      и забыл другой — браузер отдаст старый скрипт из кэша, и разъедется всё.
 
-     ВЕРСИИ ЭТОЙ ПРАВКИ (01.12.2026, проверки EXT-банков):
+     ВЕРСИИ ЭТОЙ ПРАВКИ (01.12.2026, внешняя память в APK):
+
+       shelf-android.js — v1: СОХРАНЕНИЕ JSON ЧЕРЕЗ МОСТ В APK.
+                       В MainActivity.java уже были и onShowFileChooser
+                       (импорт файла), и мост window.MKAndroid.saveText(),
+                       который пишет файл в «Загрузки» через MediaStore.
+                       Но страница мост не вызывала: экспорт в shelf.js
+                       работает через Blob + URL.createObjectURL + a.download,
+                       а в WebView без setDownloadListener такая ссылка
+                       просто игнорируется — кнопка «⇩ В файл» показывала
+                       тост об успехе, а файла не было.
+                       Теперь shelf-android.js подменяет
+                       HTMLAnchorElement.prototype.click: если ссылка
+                       с download и адресом blob:, текст вычитывается
+                       обычным XHR и уходит в MKAndroid.saveText.
+                       В браузере моста нет — вызов идёт штатно.
+                       ГЛАВНОЕ: этот файл до сих пор НЕ БЫЛ ПОДКЛЮЧЁН
+                       в index.html, то есть лежал мёртвым грузом.
+                       Встроенные примеры и библиотека работали
+                       (это localStorage), а файл наружу не писался.
+       index.html    — подключение shelf-android.js?v=1 после shelf-checks.js?v=2.
+
+     ВЕРСИИ ПРЕДЫДУЩЕЙ ПРАВКИ (01.12.2026, проверки EXT-банков):
 
        shelf-checks.js — v2: ДВЕ ПРОВЕРКИ БАНКОВ РЕГИСТРОВ.
                        Проверки v1 трогали только ядро МК-61; EXT-механика
@@ -440,6 +462,7 @@
 <script src="shelf-fix.js?v=2"></script>
 <script src="shelf-ui.js?v=1"></script>
 <script src="shelf-checks.js?v=2"></script>
+<script src="shelf-android.js?v=1"></script>
 <script src="ext61-ui.js?v=10"></script>
 <script src="ext61-regs-click.js?v=4"></script>
 <script src="prg-lcd.js?v=1"></script>
