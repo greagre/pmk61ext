@@ -50,10 +50,28 @@
   .k.fn{background:var(--fun);color:var(--funTxt)}
   .k.fn .s{color:#93a3b6}
 
-  #regs{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+  #log{display:flex;flex-wrap:wrap;gap:5px;min-height:24px}
+  .chip{background:#1b2430;border:1px solid var(--line);border-radius:7px;
+    padding:3px 7px;font-size:11.5px;color:#b9c6d6;font-family:"Courier New",monospace}
+  .chip:last-child{color:var(--on);border-color:#2b4a37}
+
+  #progWrap{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px}
+  #prog{width:100%;min-height:96px;resize:vertical;background:#0d1015;color:#dfe8f2;
+    border:1px solid var(--line);border-radius:9px;padding:8px 9px;
+    font-family:"Courier New",monospace;font-size:14px;line-height:1.5}
+  #acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+  #acts button{flex:1 1 auto;background:#202834;color:var(--txt);border:1px solid var(--line);
+    border-radius:9px;padding:9px 10px;font-size:13px}
+  #acts button:active{background:#27313d}
+  #acts button.main{background:#1f6b45;border-color:#2a8a58;color:#eafff2;font-weight:600}
+  #checks{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
+  .chk{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--muted)}
+  .chk input{accent-color:#39b57a}
+
+  #fields{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
   .rg{background:var(--panel);border:1px solid var(--line);border-radius:8px;
     padding:5px 7px;font-size:12px;display:flex;justify-content:space-between;gap:6px}
-  .rg b{color:var(--muted);font-weight:600}
+  .rg b{color:var(--muted);font-weight:600;white-space:nowrap}
   .rg span{color:var(--on);font-family:"Courier New",monospace;font-weight:700;
     overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
@@ -82,8 +100,23 @@
 <div class="lbl">Клавиатура</div>
 <div id="keys"></div>
 
-<div class="lbl">Регистры</div>
-<div id="regs"></div>
+<div class="lbl">Нажатия</div>
+<div id="log"></div>
+
+<div class="lbl">Программа</div>
+<div id="progWrap">
+  <textarea id="prog" spellcheck="false" autocapitalize="off" autocorrect="off"
+    placeholder="Код программы в формате ядра: 05 1 2 + или 05 01 02 10"></textarea>
+  <div id="acts">
+    <button id="btnRead">Прочитать из памяти</button>
+    <button id="btnWrite" class="main">Ввести в память</button>
+    <button id="btnClear">Очистить</button>
+  </div>
+  <div id="checks"></div>
+</div>
+
+<div class="lbl">Регистры и состояние</div>
+<div id="fields"></div>
 
 <iframe id="core" title="ядро эмулятора"></iframe>
 <div id="coreBar"><button id="btnCoreClose">Закрыть ядро</button></div>
@@ -103,7 +136,10 @@
   var diag  = document.getElementById('diag');
   var indEl = document.getElementById('ind');
   var keysEl= document.getElementById('keys');
-  var regsEl= document.getElementById('regs');
+  var fieldsEl = document.getElementById('fields');
+  var logEl = document.getElementById('log');
+  var progEl= document.getElementById('prog');
+  var checkEl = document.getElementById('checks');
 
   var win = null, doc = null, root = null, ready = false, presses = 0, srcName = '';
 
@@ -146,6 +182,8 @@
     {x:10,y:8, t:'Cx',   cls:'cx'}
   ];
 
+  var pressLog = [];
+
   function buildKeys(){
     var frag = document.createDocumentFragment();
     KEYS.forEach(function(k){
@@ -154,10 +192,23 @@
       b.type = 'button';
       if (k.s) { var s = document.createElement('span'); s.className='s'; s.textContent=k.s; b.appendChild(s); }
       b.appendChild(document.createTextNode(k.t));
-      b.addEventListener('click', function(){ press(k.x, k.y); });
+      b.addEventListener('click', function(){
+        press(k.x, k.y, k.t + (k.s ? '/' + k.s : ''));
+      });
       frag.appendChild(b);
     });
     keysEl.appendChild(frag);
+  }
+
+  function renderLog(){
+    logEl.innerHTML = '';
+    var from = Math.max(0, pressLog.length - 16);
+    for (var i=from;i<pressLog.length;i++){
+      var s = document.createElement('span');
+      s.className = 'chip';
+      s.textContent = pressLog[i];
+      logEl.appendChild(s);
+    }
   }
 
   /* ---------- доступ к внутренностям ядра ---------- */
@@ -167,10 +218,6 @@
   function coreCall(fn){
     try {
       if (win && typeof win[fn] === 'function') { win[fn](); return true; }
-    } catch(e){}
-    try {
-      var r = coreEval(fn + ' ? ' + fn + '() : false');
-      return r !== undefined && r !== false;
     } catch(e){}
     return false;
   }
@@ -260,16 +307,6 @@
     return null;
   }
 
-  function pickId(id){
-    var sc = scopes();
-    for (var s=0;s<sc.length;s++){
-      var list = sc[s].querySelectorAll('[id="' + id + '"]');
-      for (var i=0;i<list.length;i++) if (vis(list[i])) return list[i];
-      if (list.length) return list[0];
-    }
-    return null;
-  }
-
   function pickBtn(x, y){
     var sc = scopes();
     for (var s=0;s<sc.length;s++){
@@ -282,18 +319,24 @@
 
   function srcOf(el){ return (el && (el.getAttribute('src') || el.src)) || ''; }
 
-  function press(x, y){
-    var el = pickBtn(x, y);
-    if (!el) { update(); return; }
-    var types = ['mousedown','mouseup','click'];
+  function fire(el, types){
+    if (!el) return;
     for (var i=0;i<types.length;i++){
       try {
-        var ev = new win.MouseEvent(types[i], {bubbles:true, cancelable:true, view:win});
-        el.dispatchEvent(ev);
+        el.dispatchEvent(new win.MouseEvent(types[i], {bubbles:true, cancelable:true, view:win}));
       } catch(e){
         try { el.click(); } catch(_){}
       }
     }
+  }
+
+  function press(x, y, label){
+    var el = pickBtn(x, y);
+    pressLog.push(label || ('(' + x + ';' + y + ')'));
+    if (pressLog.length > 40) pressLog.shift();
+    renderLog();
+    if (!el) { update(); return; }
+    fire(el, ['mousedown','mouseup','click']);
     presses++;
     setTimeout(update, 40);
     setTimeout(update, 220);
@@ -302,7 +345,6 @@
   /* ---------- индикатор ---------- */
   var MARKS = {10:'−', 11:'E', 12:'L', 13:'C', 14:' '};
 
-  /* собираем знакоместа из живого корпуса: сколько их есть, столько и рисуем */
   function collectZnamesta(){
     var sc = scopes();
     for (var s=0;s<sc.length;s++){
@@ -345,16 +387,15 @@
     var map = digitMap();
     var list = collectZnamesta();
     var out = [];
+    var cp = commaPic();
 
     if (list.length){
       for (var i=0;i<list.length;i++){
         var el = list[i].el;
-        var idx = idxOf(el, map);
-        var cp = commaPic();
         var zel = pick('Запятая_' + list[i].n);
         out.push({
           n: list[i].n,
-          idx: idx,
+          idx: idxOf(el, map),
           cell: el,
           comma: !!(zel && cp && srcOf(zel) === cp)
         });
@@ -362,16 +403,14 @@
       return out;
     }
 
-    /* запасной путь — ровно 12 по номерам */
     for (var j=0;j<12;j++){
       var c2 = pick('Знакоместо_' + j);
-      var cp2 = commaPic();
       var z2 = pick('Запятая_' + j);
       out.push({
         n: j,
         idx: c2 ? idxOf(c2, map) : -1,
         cell: c2,
-        comma: !!(z2 && cp2 && srcOf(z2) === cp2)
+        comma: !!(z2 && cp && srcOf(z2) === cp)
       });
     }
     return out;
@@ -409,34 +448,137 @@
     }
   }
 
-  /* ---------- регистры ---------- */
-  var REGS = [];
-  (function(){
-    for (var i=0;i<15;i++) REGS.push('Р' + i);
-    for (var j=0;j<5;j++)  REGS.push('С_' + j);
-    for (var k=0;k<5;k++)  REGS.push('В_' + k);
-    REGS.push('СК');
-  })();
+  /* ---------- поля ядра: регистры, стек, счётчик ---------- */
+  var fieldEls = [];
 
-  function renderRegs(){
-    if (!regsEl.childNodes.length){
+  function collectFields(){
+    if (!doc) return [];
+    var out = [];
+    var all = doc.querySelectorAll('input');
+    for (var i=0;i<all.length;i++){
+      var el = all[i];
+      var t = (el.getAttribute('type') || 'text').toLowerCase();
+      if (t !== 'text' && t !== 'number') continue;
+      if (root && root.contains(el)) continue;
+      if (!vis(el)) continue;
+      out.push(el);
+    }
+    return out;
+  }
+
+  function labelOf(el){
+    var p = el.parentElement;
+    for (var s=0;s<4 && p;s++){
+      var t = (p.textContent || '').replace(/\s+/g,' ').trim();
+      if (t && t.length <= 14) return t;
+      p = p.parentElement;
+    }
+    return el.id || el.name || '';
+  }
+
+  function renderFields(){
+    var els = collectFields();
+    if (els.length !== fieldEls.length){
+      fieldEls = els;
+      fieldsEl.innerHTML = '';
       var f = document.createDocumentFragment();
-      REGS.forEach(function(id){
+      for (var i=0;i<els.length;i++){
         var d = document.createElement('div');
         d.className = 'rg';
-        var b = document.createElement('b'); b.textContent = id;
-        var s = document.createElement('span'); s.textContent = '—';
-        d.appendChild(b); d.appendChild(s);
+        var b = document.createElement('b');
+        b.textContent = labelOf(els[i]) || ('#' + (i + 1));
+        var sp = document.createElement('span');
+        sp.textContent = '—';
+        d.appendChild(b); d.appendChild(sp);
         f.appendChild(d);
-      });
-      regsEl.appendChild(f);
+      }
+      fieldsEl.appendChild(f);
     }
-    for (var i=0;i<REGS.length;i++){
-      var el = pickId(REGS[i]);
-      var box = regsEl.childNodes[i];
+    for (var j=0;j<fieldEls.length;j++){
+      var box = fieldsEl.children[j];
       if (!box) continue;
-      var val = el ? (el.value !== undefined && el.value !== '' ? el.value : el.textContent) : '—';
-      box.lastChild.textContent = (val === undefined || val === null || val === '') ? '—' : String(val).trim();
+      var v = fieldEls[j].value;
+      box.lastChild.textContent = (v === '' || v == null) ? '—' : String(v);
+    }
+  }
+
+  /* ---------- программа ---------- */
+  function coreTextarea(){
+    if (!doc) return null;
+    var ts = doc.querySelectorAll('textarea');
+    for (var i=0;i<ts.length;i++) if (vis(ts[i])) return ts[i];
+    return ts.length ? ts[0] : null;
+  }
+
+  function coreClickByText(text){
+    if (!doc) return false;
+    var all = doc.querySelectorAll('input[type=button],button,input[type=submit]');
+    for (var i=0;i<all.length;i++){
+      var el = all[i];
+      var v = (el.value || el.textContent || '').replace(/\s+/g,' ').trim();
+      if (v === text && vis(el)){
+        fire(el, ['mousedown','mouseup','click']);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  document.getElementById('btnRead').addEventListener('click', function(){
+    if (!coreClickByText('Прочитать из памяти')){ progEl.value = progEl.value; return; }
+    setTimeout(function(){
+      var ta = coreTextarea();
+      if (ta) progEl.value = ta.value;
+      update();
+    }, 220);
+  });
+
+  document.getElementById('btnWrite').addEventListener('click', function(){
+    var ta = coreTextarea();
+    if (!ta) return;
+    ta.value = progEl.value;
+    try {
+      ta.dispatchEvent(new win.Event('input', {bubbles:true}));
+      ta.dispatchEvent(new win.Event('change', {bubbles:true}));
+    } catch(e){}
+    coreClickByText('Ввести в память');
+    setTimeout(update, 260);
+  });
+
+  document.getElementById('btnClear').addEventListener('click', function(){
+    progEl.value = '';
+  });
+
+  /* ---------- галочки ядра ---------- */
+  function coreChecks(){
+    if (!doc) return [];
+    var out = [], all = doc.querySelectorAll('input[type=checkbox]');
+    for (var i=0;i<all.length;i++) if (vis(all[i])) out.push(all[i]);
+    return out;
+  }
+
+  function renderChecks(){
+    var cs = coreChecks();
+    if (checkEl.children.length === cs.length) return;
+    checkEl.innerHTML = '';
+    for (var i=0;i<cs.length;i++){
+      var lab = document.createElement('label');
+      lab.className = 'chk';
+      var cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = cs[i].checked;
+      cb.setAttribute('data-i', i);
+      cb.addEventListener('change', function(ev){
+        var idx = +ev.target.getAttribute('data-i');
+        var arr = coreChecks();
+        if (arr[idx]) {
+          arr[idx].checked = ev.target.checked;
+          try { arr[idx].dispatchEvent(new win.Event('change', {bubbles:true})); } catch(e){}
+        }
+      });
+      lab.appendChild(cb);
+      lab.appendChild(document.createTextNode(labelOf(cs[i]) || ('Настройка ' + (i + 1))));
+      checkEl.appendChild(lab);
     }
   }
 
@@ -447,9 +589,10 @@
 
     var cells = readInd();
     renderInd(cells);
-    renderRegs();
+    renderFields();
+    renderChecks();
 
-    var litCount = 0, text = '', idxLine = '';
+    var litCount = 0;
     var parts = [], idxParts = [];
     for (var i=0;i<cells.length;i++){
       var sym = symOf(cells[i]);
@@ -457,17 +600,15 @@
       parts.push(sym.lit ? (sym.ch || ' ') : '·');
       idxParts.push(cells[i].idx);
     }
-    text = parts.join('');
-    idxLine = idxParts.join(',');
 
     var kn = (root || doc).querySelectorAll('[data-кнопка]').length;
 
-    diag.innerHTML = '<b>v9</b> · ' + srcName + ' · корпус: ' + (root ? 'найден' : 'нет') +
+    diag.innerHTML = '<b>v10</b> · ' + srcName + ' · корпус: ' + (root ? 'найден' : 'нет') +
       ' · разрядов ' + cells.length + ' (горят ' + litCount + ')' +
       ' · кнопок ' + kn + ' · нажатий ' + presses +
       ' · Цифры: ' + (_digitsHow || '…') + '<br>' +
-      'индикатор «' + text + '»<br>' +
-      'индексы: ' + idxLine;
+      'индикатор «' + parts.join('') + '»<br>' +
+      'индексы: ' + idxParts.join(',');
   }
 
   /* ---------- загрузка ядра ---------- */
@@ -556,6 +697,7 @@
 
   /* ---------- старт ---------- */
   buildKeys();
+  renderLog();
   (function(){
     var cached = null;
     try { cached = localStorage.getItem(KEY); } catch(e){}
