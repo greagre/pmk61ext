@@ -167,8 +167,8 @@
         раскладки и модели, затем подмена ядра и перехват F0 (ДО ui.js)
      3. ui.js → shelf.js → shelf-fix.js → ext61-ui.js → ext61-regs-click.js → prg-lcd.js
         интерфейс, библиотека, СВОЁ ОКНО ИМЕНИ для «Сохранить текущую»
-        (в APK window.prompt не показывается, и кнопка молчала),
-        панель банков, клики по регистрам, индикатор ПРГ
+        и для «Собрать и сохранить» (в APK window.prompt не показывается,
+        и кнопки молчали), панель банков, клики по регистрам, индикатор ПРГ
      4. asm61.js → asm-editor.js
         ассемблер и панель «Ассемблер: текст → память» (вкладка «Код»)
      5. codes-panel.js → codes-names-fix.js → map-tab.js → map-button.js
@@ -200,6 +200,24 @@
 
      ВЕРСИИ ЭТОЙ ПРАВКИ (01.12.2026, сохранение в библиотеку):
 
+       shelf-fix.js  — v2: ВТОРАЯ ТОЧКА СОХРАНЕНИЯ — «СОБРАТЬ И СОХРАНИТЬ».
+                       Та же болезнь, что у #shelfSave, только в
+                       asm-editor.js: saveToLibrary() первой строкой зовёт
+                       global.prompt('Название программы', …), и в WebView
+                       внутри APK вызов молча возвращает null — кнопка
+                       «Собрать и сохранить» не сохраняла и ничего
+                       не сообщала. Через MKAsmEditor.saveToLibrary
+                       перехватить нельзя: кнопка держит ЛОКАЛЬНУЮ функцию
+                       в замыкании. Поэтому кнопка берётся по признаку
+                       #asmPanel button.save и заменяется копией через
+                       cloneNode, а дальше повторяется штатный порядок:
+                       compile(false) → проверка сборки → своё окно имени
+                       → запись в pmk61/library в том же формате
+                       {id, name, prog, data, asm, savedAt} → программа
+                       кладётся в память → MKSHELF_RENDER().
+                       Имя занято другими кодами: confirm в WebView тоже
+                       молчит, поэтому не спрашиваем, а сохраняем рядом
+                       с датой и временем в имени — работа не пропадает.
        shelf-fix.js  — v1: СВОЁ ОКНО ИМЕНИ ВМЕСТО window.prompt.
                        Кнопка «＋ Сохранить текущую» (#shelfSave) зовёт
                        saveCurrent() из shelf.js, а там первой строкой
@@ -214,7 +232,7 @@
                        и Esc работают. Логика записи повторяет saveCurrent
                        (программа до последней ячейки, регистры, текст asm,
                        метка, время) и пишет в тот же ключ pmk61/library.
-       index.html    — подключение shelf-fix.js?v=1 сразу после shelf.js?v=2.
+       index.html    — подключение shelf-fix.js?v=2 сразу после shelf.js?v=2.
 
      ВЕРСИИ ПРЕДЫДУЩЕЙ ПРАВКИ (01.12.2026, вкладка «Карта»):
 
@@ -330,7 +348,7 @@
 <script src="ext61-boot.js?v=10"></script>
 <script src="ui.js?v=4"></script>
 <script src="shelf.js?v=2"></script>
-<script src="shelf-fix.js?v=1"></script>
+<script src="shelf-fix.js?v=2"></script>
 <script src="ext61-ui.js?v=10"></script>
 <script src="ext61-regs-click.js?v=4"></script>
 <script src="prg-lcd.js?v=1"></script>
