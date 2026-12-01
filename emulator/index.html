@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>МК-61 — схемная эмуляция</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin:0; font:16px/1.4 system-ui, sans-serif; background:#14161a; color:#e8eaed;
+         display:flex; justify-content:center; padding:12px; }
+  #корпус { width:100%; max-width:430px; }
+  #индикатор { background:#0a0f0a; color:#7cf07c; font:600 26px/1.2 ui-monospace, monospace;
+               padding:14px 10px; border-radius:10px; text-align:right; letter-spacing:2px;
+               min-height:34px; overflow:hidden; white-space:nowrap; }
+  #клавиатура { display:grid; gap:6px; margin-top:12px; }
+  .ряд { display:grid; gap:6px; }
+  button { padding:12px 4px; font:600 15px/1 system-ui, sans-serif; border:0; border-radius:8px;
+           background:#2a2f38; color:#e8eaed; }
+  button:active { background:#3b82f6; }
+  #строка { display:flex; gap:6px; margin-top:10px; }
+  #строка button { flex:1; background:#1f4f7a; }
+  #сообщение { margin-top:10px; font-size:13px; color:#9aa0a6; min-height:18px; }
+</style>
+</head>
+<body>
+<div id="корпус">
+  <div id="индикатор">—</div>
+  <div id="клавиатура"></div>
+  <div id="строка">
+    <button id="шаг">Такт</button>
+    <button id="авто">Авто</button>
+    <button id="сброс">Сброс</button>
+  </div>
+  <div id="сообщение">Загрузка…</div>
+</div>
+<script>
+(async function () {
+  "use strict";
+
+  var RAW = "https://raw.githubusercontent.com/greagre/emulator/main/";
+  var индикатор = document.getElementById("индикатор");
+  var сообщение = document.getElementById("сообщение");
+  var клавиатура = document.getElementById("клавиатура");
+  var мк = null;
+  var таймер = null;
+
+  function сказать(текст) { сообщение.textContent = текст; }
+
+  async function скачать(имя) {
+    var ответ = await fetch(RAW + имя, { cache: "no-cache" });
+    if (!ответ.ok) throw new Error(имя + ": HTTP " + ответ.status);
+    return ответ.text();
+  }
+
+  function обновить() {
+    if (!мк) return;
+    индикатор.textContent = мк.Индикатор() || "0";
+  }
+
+  function нажать(x, y) {
+    if (!мк) return;
+    мк.Нажать(x, y);
+    for (var сч = 0; сч < 3; сч++) мк.Шаг();
+    обновить();
+  }
+
+  try {
+    сказать("Читаю ядро…");
+    new Function(await скачать("rom.js"))();
+    var КлассМК = new Function(await скачать("core.js") + "\nreturn MK61;")();
+
+    сказать("Читаю ПЗУ из emulator.html…");
+    await window.MK61ROM_загрузить(RAW + "emulator.html");
+    мк = new КлассМК(window.MK61ROM, { расширенный: true });
+
+    сказать("Собираю клавиатуру…");
+    var страница = new DOMParser().parseFromString(await скачать("emulator.html"), "text/html");
+    var кнопки = [];
+    страница.querySelectorAll("[data-кнопка]").forEach(function (эл) {
+      var координаты = String(эл.getAttribute("data-кнопка")).split(";");
+      if (координаты.length !== 2) return;
+      var x = Number(координаты[0]), y = Number(координаты[1]);
+      if (!isFinite(x) || !isFinite(y)) return;
+      var подпись = (эл.textContent || "").trim() ||
+                    эл.getAttribute("title") ||
+                    эл.getAttribute("aria-label") || "?";
+      кнопки.push({ x: x, y: y, подпись: подпись });
+    });
+
+    if (кнопки.length === 0) {
+      сказать("В emulator.html не нашлось ни одной кнопки с data-кнопка.");
+      return;
+    }
+
+    var строки = new Map();
+    кнопки.forEach(function (к) {
+      if (!строки.has(к.x)) строки.set(к.x, []);
+      строки.get(к.x).push(к);
+    });
+
+    Array.from(строки.keys()).sort(function (a, b) { return a - b; }).forEach(function (x) {
+      var ряд = document.createElement("div");
+      ряд.className = "ряд";
+      var столбцы = строки.get(x);
+      столбцы.sort(function (a, b) { return a.y - b.y; });
+      ряд.style.gridTemplateColumns = "repeat(" + столбцы.length + ", 1fr)";
+      столбцы.forEach(function (к) {
+        var кнопка = document.createElement("button");
+        кнопка.type = "button";
+        кнопка.textContent = к.подпись;
+        кнопка.title = "строка " + к.x + ", столбец " + к.y;
+        кнопка.addEventListener("click", function () { нажать(к.x, к.y); });
+        ряд.appendChild(кнопка);
+      });
+      клавиатура.appendChild(ряд);
+    });
+
+    document.getElementById("шаг").addEventListener("click", function () {
+      мк.Шаг();
+      обновить();
+    });
+
+    document.getElementById("авто").addEventListener("click", function () {
+      if (таймер) {
+        clearInterval(таймер);
+        таймер = null;
+        сказать("Авто выключено.");
+        return;
+      }
+      таймер = setInterval(function () { мк.Шаг(); обновить(); }, 120);
+      сказать("Авто включено: шаг каждые 120 мс.");
+    });
+
+    document.getElementById("сброс").addEventListener("click", function () {
+      мк.Сброс();
+      обновить();
+    });
+
+    обновить();
+    сказать("Готово. Кнопок: " + кнопки.length + ". Шагов: " + мк.шагов + ".");
+  } catch (ошибка) {
+    сказать("Не запустилось: " + (ошибка && ошибка.message ? ошибка.message : ошибка));
+  }
+})();
+</script>
+</body>
+</html>
