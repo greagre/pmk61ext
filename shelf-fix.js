@@ -1,34 +1,55 @@
 /* =========================================================
-   pmk61 / shelf-fix.js — v1 (01.12.2026)
-   СВОЁ ОКНО ИМЕНИ ДЛЯ «＋ СОХРАНИТЬ ТЕКУЩУЮ»
+   pmk61 / shelf-fix.js — v2 (01.12.2026)
+   СВОИ ОКНА ВМЕСТО prompt БРАУЗЕРА
 
    ПОЧЕМУ ПОЯВИЛСЯ.
-   Кнопка #shelfSave («＋ Сохранить текущую») вызывает saveCurrent()
-   из shelf.js, а там первым делом стоит:
 
-       var name = window.prompt('Название программы', …);
-       if (!name) return;
+   Сохранение в библиотеку в нескольких местах спрашивает имя так:
 
-   В браузере окно prompt показывает сам браузер — на сайте всё
-   работает. В WebView внутри APK окна НЕТ ВООБЩЕ: если приложение
-   не реализовало onJsPrompt у WebChromeClient, вызов молча
-   возвращает null. Дальше срабатывает if (!name) return — и человек
-   видит: нажал кнопку, и ничего не произошло: ни записи, ни ошибки,
-   ни сообщения. Именно это и было.
+       var name = window.prompt('Название программы', def);
+
+   В браузере окно показывает сам браузер — на сайте всё работает.
+   В WebView внутри APK окна НЕТ ВООБЩЕ: если приложение не реализовало
+   onJsPrompt у WebChromeClient, вызов молча возвращает null. Дальше
+   срабатывает if (!name) return — и человек видит: нажал кнопку,
+   и ничего не произошло: ни записи, ни ошибки, ни сообщения.
 
    ЧТО ДЕЛАЕТ.
-   Заменяет обработчик #shelfSave своим и спрашивает имя СВОИМ окном
-   (обычный div с полем и двумя кнопками), а не через prompt браузера.
-   Работает одинаково в APK и на сайте — то есть правку видно ещё
-   до пересборки, на GitHub Pages.
 
-   Сохранение повторяет штатную логику saveCurrent: программа
-   (до последней значащей ячейки), регистры, текст ассемблера, метка,
-   время. Пишется в тот же ключ pmk61/library, затем shelf.js
-   просят перерисовать список через window.MKSHELF_RENDER().
+   v1 (кнопка «＋ Сохранить текущую» в shelf.js):
+       перехватывает #shelfSave и сохраняет программу из памяти ядра
+       своим окном ввода имени.
 
-   Ничего в shelf.js, ui.js и ядре не меняется: файл только
-   перехватывает одну кнопку.
+   v2 (кнопка «Собрать и сохранить» в asm-editor.js):
+       та же беда и то же лекарство. Кнопка берётся по признаку
+       #asmPanel button.save и заменяется копией через cloneNode —
+       у копии нет обработчика из asm-editor.js, поэтому наш работает
+       один. Дальше:
+
+         1) MKAsmEditor.compile(false) — собрать текст, показать ошибки,
+            память калькулятора не трогать (это делает сама панель);
+         2) если сборка не удалась или текст пуст — сказать почему
+            и ничего не сохранять;
+         3) спросить имя СВОИМ окном (подставляется имя примера,
+            если текст совпал с примером);
+         4) записать в тот же ключ pmk61/library в том же формате,
+            что и asm-editor: {id, name, prog, data, asm, savedAt};
+         5) положить программу в память калькулятора (как «Собрать
+            и загрузить»), потому что сохранили — значит хотим прогнать;
+         6) попросить shelf.js перерисовать список.
+
+   Имя занято другой программой — не теряем работу и не спрашиваем
+   confirm (в WebView он тоже молчит): сохраняем рядом, добавив
+   к имени дату и время.
+
+   ЧЕГО ЭТОТ ФАЙЛ НЕ ДЕЛАЕТ.
+
+   Не трогает сборку, не меняет формат библиотеки, не правит asm61.js,
+   asm-editor.js, shelf.js и ядро. Только перехватывает кнопки.
+
+   Отключается одной строкой в index.html: убрать подключение
+   shelf-fix.js — и всё вернётся как было (с неработающими в APK
+   кнопками сохранения).
    ========================================================= */
 (function () {
   'use strict';
@@ -73,7 +94,7 @@
 
   function freeName(arr, base) {
     var name = base, s = 2;
-    while (arr.some(function (x) { return x.name === name; })) {
+    while (arr.some(function (x) { return x && x.name === name; })) {
       name = base + ' (' + s + ')';
       s++;
     }
@@ -161,7 +182,10 @@
     setTimeout(function () { try { inp.focus(); } catch (e) {} }, 60);
   }
 
-  /* ---------- сохранение (та же логика, что в shelf.js) ---------- */
+  /* =========================================================
+     ЧАСТЬ 1. Кнопка «＋ Сохранить текущую» (shelf.js)
+     ========================================================= */
+
   function emptyMemory() {
     hint('В памяти нет программы: набери её в режиме ПРГ.');
     toast('Нечего сохранять: программы в памяти нет', 'warn');
@@ -195,10 +219,10 @@
 
     var idx = -1;
     if (curId) {
-      for (var a = 0; a < arr.length; a++) if (arr[a].id === curId) { idx = a; break; }
+      for (var a = 0; a < arr.length; a++) if (arr[a] && arr[a].id === curId) { idx = a; break; }
     }
     if (idx < 0) {
-      for (var k = 0; k < arr.length; k++) if (arr[k].name === finalName) { idx = k; break; }
+      for (var k = 0; k < arr.length; k++) if (arr[k] && arr[k].name === finalName) { idx = k; break; }
     }
 
     var entry = { id: null, name: finalName, prog: prog, data: regs, savedAt: Date.now() };
@@ -227,7 +251,7 @@
     }
 
     var pos = -1;
-    for (var q = 0; q < arr.length; q++) if (arr[q].name === finalName) { pos = q; break; }
+    for (var q = 0; q < arr.length; q++) if (arr[q] && arr[q].name === finalName) { pos = q; break; }
     var baseN = (window.MKSHELF && Array.isArray(window.MKSHELF.builtin)) ? window.MKSHELF.builtin.length : 0;
     var num = baseN + pos + 1;
 
@@ -269,12 +293,151 @@
     });
   }
 
+  /* =========================================================
+     ЧАСТЬ 2. Кнопка «Собрать и сохранить» (asm-editor.js)
+     ========================================================= */
+
+  /* Имя по умолчанию: если текст совпал с примером — имя примера,
+     иначе нейтральное. asm-editor умеет это через MKAsmEditor. */
+  function defaultAsmName() {
+    var ed = window.MKAsmEditor;
+    var area = document.getElementById('asmSrc');
+    if (ed && area && typeof ed.matchExample === 'function' && Array.isArray(ed.examples)) {
+      try {
+        var id = ed.matchExample(area.value, ed.examples);
+        if (id) {
+          for (var i = 0; i < ed.examples.length; i++) {
+            if (ed.examples[i].id === id) return ed.examples[i].name;
+          }
+        }
+      } catch (e) {}
+    }
+    return 'Моя программа';
+  }
+
+  function asmSaveToLib(res, asmText, name) {
+    var ed = window.MKAsmEditor;
+    var arr = loadLib();
+
+    /* Хвост НОП отрезаем тем же счётом, что в редакторе. */
+    var n = 0;
+    if (ed && typeof ed.trimTrailingNop === 'function') {
+      try { n = ed.trimTrailingNop(res.program); } catch (e) { n = 0; }
+    }
+    if (!n) n = Array.isArray(res.program) ? res.program.length : 0;
+    var prog = res.program.slice(0, n);
+
+    var finalName = String(name || '').trim() || 'Моя программа';
+
+    var idx = -1;
+    for (var i = 0; i < arr.length; i++) {
+      if (arr[i] && arr[i].name === finalName) { idx = i; break; }
+    }
+
+    var sameCodes = false;
+    if (idx >= 0 && Array.isArray(arr[idx].prog)) sameCodes = sameProg(arr[idx].prog, prog);
+
+    var entry = {
+      id: (idx >= 0 && arr[idx].id) ? arr[idx].id : newId(),
+      name: finalName,
+      prog: prog,
+      data: {},
+      asm: String(asmText == null ? '' : asmText),
+      savedAt: Date.now()
+    };
+
+    var note = '';
+    if (idx >= 0 && sameCodes) {
+      /* Та же программа — обновляем текст и время, id не трогаем. */
+      arr[idx] = entry;
+    } else if (idx >= 0 && !sameCodes) {
+      /* Имя занято другими кодами. confirm в WebView молчит, поэтому
+         не спрашиваем, а сохраняем РЯДОМ — работа не пропадает. */
+      entry.id = newId();
+      entry.name = freeName(arr, finalName + ' · ' + stampShort(entry.savedAt));
+      arr.push(entry);
+      note = '\nсохранено как «' + entry.name + '» — имя было занято';
+    } else {
+      arr.push(entry);
+    }
+
+    var r = saveLib(arr);
+    if (r !== true) {
+      toast('НЕ записалось в память браузера\n' + r, 'bad', 9000);
+      return false;
+    }
+
+    /* Сохранили — значит хотим прогнать: кладём в память калькулятора
+       тем же путём, что «Собрать и загрузить». */
+    if (window.MKUI && typeof window.MKUI.loadProgram === 'function') {
+      try { window.MKUI.loadProgram(res.program, null, { title: entry.name }); } catch (e) {}
+    }
+
+    hint('Сохранено «' + entry.name + '» в библиотеку и загружено в память: ' +
+      prog.length + ' яч.');
+    toast('Сохранено «' + entry.name + '»\n' + prog.length + ' яч. · в библиотеке и в памяти' + note, 'ok', 7000);
+
+    if (window.MKSHELF_RENDER) {
+      try { window.MKSHELF_RENDER(); } catch (e) {}
+    }
+    return true;
+  }
+
+  function asmSaveFlow() {
+    var ed = window.MKAsmEditor;
+    if (!ed || typeof ed.compile !== 'function') {
+      hint('Редактор ассемблера ещё не готов — попробуй ещё раз.');
+      return;
+    }
+
+    /* compile(false): собрать и показать ошибки, память не трогать.
+       Панель сама сохранит текст и перерисует строку состояния. */
+    var res = ed.compile(false);
+    if (!res) return;
+
+    if (!res.ok) {
+      hint('Не сохраняю: в тексте ' + res.errors.length + ' ошибк(и) сборки — исправь и попробуй снова.');
+      return;
+    }
+    if (!res.used) {
+      hint('Не сохраняю пустой текст: программа не набрана.');
+      return;
+    }
+
+    var area = document.getElementById('asmSrc');
+    var asmText = area ? area.value : '';
+
+    askName(defaultAsmName(), function (name) {
+      if (!name) { hint('Сохранение отменено.'); return; }
+      asmSaveToLib(res, asmText, name);
+    });
+  }
+
+  function bindAsmSave() {
+    var old = document.querySelector('#asmPanel button.save');
+    if (!old || old.dataset.sfixAsm) return;
+
+    var btn = old.cloneNode(true);
+    btn.dataset.sfixAsm = '1';
+    old.parentNode.replaceChild(btn, old);
+
+    btn.addEventListener('click', function () {
+      asmSaveFlow();
+      try { this.blur(); } catch (e) {}
+    });
+  }
+
+  /* =========================================================
+     ЗАПУСК
+     ========================================================= */
+
   function boot() {
     bind();
-    /* кнопка «Программы» открывается по ☰, но разметка панели
-       есть сразу; подстрахуемся, если её когда-нибудь пересоздадут */
+    bindAsmSave();
+    /* Панель библиотеки и панель ассемблера строятся скриптами позже,
+       поэтому следим за появлением их кнопок, а не засекаем время. */
     if (window.MutationObserver) {
-      var mo = new MutationObserver(function () { bind(); });
+      var mo = new MutationObserver(function () { bind(); bindAsmSave(); });
       mo.observe(document.body, { childList: true, subtree: true });
     }
   }
@@ -285,5 +448,12 @@
     boot();
   }
 
-  window.MKSHELF_FIX = { version: 1, ask: askName, save: doSave };
+  window.MKSHELF_FIX = {
+    version: 2,
+    ask: askName,
+    save: doSave,
+    asmSaveFlow: asmSaveFlow,
+    asmSave: asmSaveToLib,
+    bindAsm: bindAsmSave
+  };
 })();
