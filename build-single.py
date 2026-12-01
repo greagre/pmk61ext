@@ -7,28 +7,34 @@
   1. читает index.html;
   2. каждый <link rel="stylesheet" href="..."> заменяет на <style>...</style>;
   3. каждый <script src="..."></script> заменяет на <script>...</script>;
-  4. каждый локальный <iframe src="..."> заменяет на тот же <iframe> с srcdoc,
-     внутри которого та же страница со своими стилями и скриптами;
-  5. пишет mk61ext.html рядом.
+  4. каждый локальный <iframe src="..."> заменяет на тот же <iframe> с srcdoc;
+  5. встраивает отдельные страницы (asm-page.html, program-map.html) в виде
+     JS-объекта и подменяет рамки, которые создают скрипты;
+  6. пишет mk61ext.html рядом.
 
-ЧТО ИСПРАВЛЕНО В v2
+ИСТОРИЯ
 
-  В шапках наших файлов есть примеры подключения вида
+  v1 — первая версия, только стили и скрипты.
 
-      <script src="map-panel.js?v=1"></script>
+  v2 — экранирование опасных последовательностей:
+       </script -> <\/script, </style -> <\/style.
+       В шапках наших файлов есть примеры подключения вида
+       <script src="map-panel.js?v=1"></script>; вставленный внутрь <script>
+       такой комментарий обрывал тег, и остаток файла вываливался текстом.
 
-  Вставленный внутрь <script> такой комментарий обрывает тег на первом
-  </script>, и остаток файла вываливается на страницу обычным текстом.
-  В v1 сборщик только предупреждал об этом — теперь он экранирует
-  опасные последовательности: </script -> <\\/script и </style -> <\\/style.
-  В JavaScript и CSS обратная косая черта перед «/» допустима и ничего
-  не ломает, а HTML-парсер такую последовательность уже не закроет.
+  v3 — страницы-фреймы. «Редактор» (asm-tab.js) и «Карта» (map-button.js)
+       создают <iframe> скриптами, поэтому в разметке их нет и шаг 4 их
+       не видел: в одном файле оставались ссылки на несуществующие страницы,
+       и браузер писал «Возможно, он был перемещён, изменён или удалён».
+       Теперь содержимое таких страниц встраивается в файл как srcdoc,
+       а маленький патч подменяет src на srcdoc в момент создания рамки.
 
 Внешние адреса (http:, https:, data:) не трогает.
 Файлы, которых нет, пропускает и сообщает об этом.
 """
 
 import html
+import json
 import pathlib
 import re
 import sys
@@ -36,11 +42,71 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent
 OUT = ROOT / "mk61ext.html"
 
+# Страницы, которые открываются внутри рамок (iframe) и должны попасть в файл
+FRAME_PAGES = (
+    "asm-page.html",
+    "program-map.html",
+)
+
 LINK_RE = re.compile(r"<link\b[^>]*>", re.I)
 SCRIPT_RE = re.compile(r"<script\b[^>]*\bsrc\s*=\s*[\"']([^\"']+)[\"'][^>]*>\s*</script>", re.I)
 IFRAME_SRC_RE = re.compile(r"(<iframe\b[^>]*?)\bsrc\s*=\s*(?:\"([^\"]*)\"|'([^']*)')", re.I)
 HREF_RE = re.compile(r"\bhref\s*=\s*(?:\"([^\"]*)\"|'([^']*)')", re.I)
-LOCAL_SRC_RE = re.compile(r"\b(?:src|href)\s*=\s*[\"']([^\"'#:]+?\.(?:js|css))(?:[?#][^\"']*)?[\"']", re.I)
+LOCAL_SRC_RE = re.compile(r"\b(?:src|href)\s*=\s*[\"']([^\"'#:]+?\.(?:js|css|html))(?:[?#][^\"']*)?[\"']", re.I)
+
+# Патч для рамок, создаваемых скриптами.
+# Живёт только в собранном файле: если window.__MK_INLINE_PAGES__ нет,
+# он сразу выходит и ничего не делает.
+FRAME_PATCH = r"""
+(function () {
+  var P = window.__MK_INLINE_PAGES__ || {};
+  var names = Object.keys(P);
+  if (!names.length) return;
+
+  function key(u) {
+    return String(u || '').split('#')[0].split('?')[0].replace(/^.*\//, '');
+  }
+
+  function fix() {
+    var frames = document.getElementsByTagName('iframe');
+    for (var i = 0; i < frames.length; i++) {
+      var f = frames[i];
+      if (f.getAttribute('data-mki') === '1') continue;
+      var src = f.getAttribute('src');
+      if (!src) continue;
+      var k = key(src);
+      if (!P[k]) continue;
+      f.setAttribute('data-mki', '1');
+      f.removeAttribute('src');
+      f.srcdoc = P[k];
+    }
+  }
+
+  function start() {
+    fix();
+    try {
+      new MutationObserver(fix).observe(document.documentElement, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['src']
+      });
+    } catch (e) {}
+    var n = 0;
+    var t = setInterval(function () {
+      fix();
+      if (++n > 60) clearInterval(t);
+    }, 500);
+    window.addEventListener('load', fix);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', start);
+  } else {
+    start();
+  }
+})();
+"""
 
 warnings = []
 escaped = {}
@@ -52,7 +118,10 @@ def clean_url(url):
 
 
 def is_external(url):
-    return bool(re.match(r"^(https?:)?//", url)) or url.startswith("data:") or url.startswith("#")
+    return (bool(re.match(r"^(https?:)?//", url))
+            or url.startswith("data:")
+            or url.startswith("blob:")
+            or url.startswith("#"))
 
 
 def read_file(rel):
@@ -69,12 +138,12 @@ def js_safe(code, name):
     """Экранирует то, что HTML-парсер принял бы за закрывающий тег."""
     n = 0
     for bad, good in (("</script", "<\\/script"), ("</style", "<\\/style")):
-        cnt = code.lower().count(bad.lower())
+        cnt = len(re.findall(re.escape(bad), code, re.I))
         if cnt:
-            code = re.sub(re.escape(bad), good.replace("\\", "\\\\"), code, flags=re.I)
+            code = re.sub(re.escape(bad), lambda m, g=good: g, code, flags=re.I)
             n += cnt
     if n:
-        escaped[name] = n
+        escaped[name] = escaped.get(name, 0) + n
     return code
 
 
@@ -118,7 +187,7 @@ def inline_page(text, depth=0):
 
     text = SCRIPT_RE.sub(js_sub, text)
 
-    # --- iframe ---
+    # --- iframe прямо в разметке ---
     def iframe_sub(match):
         head = match.group(1)
         url = match.group(2) if match.group(2) is not None else match.group(3)
@@ -137,6 +206,20 @@ def inline_page(text, depth=0):
     return text
 
 
+def build_frame_pages():
+    """Страницы, которые открываются внутри рамок: имя -> готовый HTML."""
+    pages = {}
+    for name in FRAME_PAGES:
+        page = read_file(name)
+        if page is None:
+            continue
+        page = inline_page(page, 1)
+        page = js_safe(page, clean_url(name))
+        pages[clean_url(name)] = page
+        print("  + встроена страница: %s (%.1f КБ)" % (name, len(page) / 1024.0))
+    return pages
+
+
 def main():
     index = ROOT / "index.html"
     if not index.exists():
@@ -146,7 +229,23 @@ def main():
     source = index.read_text(encoding="utf-8", errors="replace")
     result = inline_page(source)
 
-    stamp = "Собрано build-single.py v2: один файл, без внешних зависимостей."
+    # --- страницы-фреймы + патч подмены ---
+    pages = build_frame_pages()
+    if pages:
+        # json.dumps экранирует кавычки и переводы строк;
+        # "</" дополнительно превращаем в "<\/", чтобы HTML-парсер
+        # не нашёл внутри данных закрывающий тег скрипта.
+        payload = json.dumps(pages, ensure_ascii=False).replace("</", "<\\/")
+        block = ('<script>\n/* Встроенные страницы для рамок (сборка одного файла) */\n'
+                 'window.__MK_INLINE_PAGES__ = %s;\n%s\n</script>\n' % (payload, FRAME_PATCH))
+        if "</head>" in result:
+            result = result.replace("</head>", block + "</head>", 1)
+        elif "</body>" in result:
+            result = result.replace("</body>", block + "</body>", 1)
+        else:
+            result += block
+
+    stamp = "Собрано build-single.py v3: один файл, без внешних зависимостей."
     result = result.replace("<!DOCTYPE html>", "<!DOCTYPE html>\n<!-- %s -->" % stamp, 1)
 
     # Проверка: не осталось ли ссылок на локальные файлы (значит, не вставились)
