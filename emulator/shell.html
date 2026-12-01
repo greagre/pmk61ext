@@ -45,11 +45,13 @@
   #regs b{color:var(--acc);font-weight:600;overflow:hidden;white-space:nowrap}
   #msg{margin-top:10px;color:#ffb4a2;font-size:13px;line-height:1.45}
   #engine{position:fixed;left:-10000px;top:0;width:700px;height:640px;opacity:0;pointer-events:none}
+  #engine.show{left:0;top:0;width:100%;height:62vh;opacity:1;pointer-events:auto;z-index:20;background:#0b1412;border-bottom:2px solid #2d4a40}
 </style>
 </head>
 <body>
 <header>
-  <h1>МК-61 · оболочка</h1>
+  <h1>МК-61 · оболочка v5</h1>
+  <button id="kernel">Ядро</button>
   <button id="on">ВКЛ</button>
   <button id="reload">Обновить</button>
 </header>
@@ -70,6 +72,8 @@
 <script>
 (function(){
   'use strict';
+
+  var VERSION = 5;
 
   /* координаты сверены с разметкой оригинала построчно */
   var K = [
@@ -94,6 +98,7 @@
   var regs  = document.getElementById('regs');
   var diag  = document.getElementById('diag');
   var doc   = null;
+  var win   = null;
   var timer = null;
   var presses = 0;
 
@@ -144,39 +149,86 @@
   });
 
   /* ---------- где живой корпус ----------
-     В разметке emulator.html корпуса (#МК-61, #Б3-34, #МК-54, #МК-56)
-     лежат скрытыми (display:none) — это заготовки. Рабочая копия
-     вставляется скриптом в пустую ячейку #Калькулятор, и её же
-     оригинал перерисовывает. Поэтому ищем корпус именно там. */
+     В emulator.html корпуса (#МК-61, #Б3-34, #МК-54, #МК-56)
+     лежат скрытыми заготовками. Рабочая копия вставляется
+     скриптом в пустую ячейку #Калькулятор. Ищем её там. */
   function activeRoot(){
     if (!doc) return null;
     var c = doc.getElementById('Калькулятор');
-    if (c && c.querySelectorAll('.знакоместо').length >= 12) return c;
+    if (c && znCount(c) >= 12) return c;
 
-    /* запасной путь: любой контейнер, где есть и знакоместа, и кнопки */
     var nodes = doc.querySelectorAll('div, td');
     for (var i = 0; i < nodes.length; i++) {
       var n = nodes[i];
-      if (n.querySelectorAll('.знакоместо').length >= 12 &&
-          n.querySelectorAll('[data-кнопка]').length >= 20) return n;
+      if (znCount(n) >= 12 && n.querySelectorAll('[data-кнопка]').length >= 20) return n;
     }
     return c || doc.body;
   }
 
+  /* сколько знакомест внутри узла — по любому из признаков */
+  function znCount(root){
+    if (!root) return 0;
+    var a = root.querySelectorAll('[data-название^="Знакоместо_"]').length;
+    if (a >= 12) return a;
+    var b = root.querySelectorAll('.Знакоместо, .знакоместо').length;
+    return b;
+  }
+
   function modelName(root){
     if (!root) return '—';
-    var t = root.querySelector('table');
-    if (t && t.className) return t.className;
-    var c = root.querySelector('.МК-61, .Б3-34, .МК-56');
-    if (c) return c.className;
+    var ids = ['МК-61','Б3-34','МК-54','МК-56','Феликс-М','НЛ-10М','Счёты'];
+    for (var i = 0; i < ids.length; i++) {
+      if (root.querySelector('#' + ids[i].replace(/([^\w\u0400-\u04FF-])/g, '\\$1'))) return ids[i];
+    }
+    if (root.id === 'Калькулятор') {
+      var any = root.firstElementChild;
+      if (any && any.id) return any.id;
+    }
     return root.id || '?';
   }
 
+  /* ---------- чтение значения из знакоместа ----------
+     у оригинала это может быть input (value) или поле с текстом */
+  function cellText(el){
+    if (!el) return '';
+    var v = el.value;
+    if (v === undefined || v === null) v = el.textContent;
+    else if (v === '' && el.textContent && el.textContent.replace(/\s/g,'')) v = el.textContent;
+    if (v === undefined || v === null) v = '';
+    return String(v).replace(/[\s\u00a0]+/g, '');
+  }
+
+  /* ---------- поиск двенадцати знакомест ----------
+     Сначала внутри живого корпуса по data-название,
+     затем по id во всём документе, затем по классу. */
+  var znSource = '—';
+
   function znamesta(root){
-    var list = root ? root.querySelectorAll('.знакоместо') : [];
-    if (list.length >= 12) return list;
-    var all = doc.querySelectorAll('.знакоместо');
-    return all;
+    var out = [], used = {};
+    var i, el;
+
+    for (i = 0; i < 12; i++) {
+      el = root ? root.querySelector('[data-название="Знакоместо_' + i + '"]') : null;
+      if (el) { out.push(el); used.a = 1; continue; }
+      out.push(null);
+    }
+    if (out.filter(Boolean).length >= 12) { znSource = 'data-название'; return out; }
+
+    for (i = 0; i < 12; i++) {
+      el = doc.getElementById('Знакоместо_' + i);
+      if (el) { out[i] = el; used.b = 1; }
+    }
+    if (out.filter(Boolean).length >= 12) { znSource = 'id'; return out; }
+
+    el = root ? root.querySelectorAll('[data-название^="Знакоместо_"]') : [];
+    if (el.length >= 12) { znSource = 'data-название*'; return [].slice.call(el, 0, 12); }
+
+    el = root ? root.querySelectorAll('.Знакоместо, .знакоместо') : [];
+    if (el.length >= 12) { znSource = 'класс'; return [].slice.call(el, 0, 12); }
+
+    el = doc.querySelectorAll('.Знакоместо, .знакоместо');
+    znSource = 'класс*';
+    return [].slice.call(el, 0, 12);
   }
 
   /* ---------- нажатие ---------- */
@@ -204,21 +256,27 @@
       var zm = znamesta(root);
       var raw = [];
       for (var i = 0; i < cells.length; i++) {
-        var v = zm[i] ? String(zm[i].value || '').trim() : '';
+        var v = cellText(zm[i]);
         raw.push(v);
         if (v) { cells[i].textContent = v; cells[i].className = ''; }
         else   { cells[i].textContent = '8'; cells[i].className = 'off'; }
       }
       rpairs.forEach(function(p){
         var el = doc.getElementById(p.id);
-        var v = el ? (el.value || '') : '';
+        if (!el && root) el = root.querySelector('[data-название="' + p.id + '"]');
+        var v = el ? cellText(el) : '—';
         if (p.el.textContent !== v) p.el.textContent = v;
       });
-      diag.textContent = 'ядро: ок · корпус ' + modelName(root)
-        + ' · знакомест ' + zm.length
+
+      var ex = zm[0];
+      var exHtml = ex ? String(ex.outerHTML || ex.tagName).slice(0, 70) : 'нет';
+      diag.textContent = 'v' + VERSION
+        + ' · ядро: ок · корпус ' + modelName(root)
+        + ' · знакомест ' + zm.filter(Boolean).length + ' (' + znSource + ')'
         + ' · кнопок ' + (root ? root.querySelectorAll('[data-кнопка]').length : 0)
         + ' · нажатий ' + presses
-        + ' · индикатор «' + raw.join('') + '»';
+        + '\nиндикатор «' + raw.join('') + '»'
+        + '\nпервое: ' + exHtml;
     } catch (e) {
       diag.textContent = 'ядро: ошибка чтения — ' + e.message;
     }
@@ -229,8 +287,16 @@
     if (!doc) return;
     var root = activeRoot();
     var p = (root && root.querySelector('[data-название="ВКЛ"]'))
-          || doc.querySelector('[data-название="ВКЛ"]');
-    if (p) { try { p.click(); } catch (e) {} }
+          || doc.querySelector('[data-название="ВКЛ"]')
+          || doc.querySelector('.Выключатель');
+    try {
+      if (p && typeof win.Включить === 'function') win.Включить(p);
+      else if (p) p.click();
+      else if (typeof win.Включить === 'function') win.Включить();
+      else msg.textContent = 'Тумблер ВКЛ в ядре не найден.';
+    } catch (e) {
+      msg.textContent = 'ВКЛ: ' + e.message;
+    }
     setTimeout(refresh, 150);
   }
 
@@ -277,6 +343,7 @@
     try { d = fr.contentDocument; } catch (e) {}
     if (d && d.querySelector('[data-кнопка]')) {
       doc = d;
+      win = fr.contentWindow;
       started();
       return;
     }
@@ -300,6 +367,13 @@
   });
 
   document.getElementById('on').addEventListener('click', powerOn);
+
+  document.getElementById('kernel').addEventListener('click', function(){
+    var on = fr.classList.toggle('show');
+    this.classList.toggle('on', on);
+    if (on) msg.textContent = 'Показан настоящий корпус из ядра. Ещё раз «Ядро» — спрятать.';
+    else msg.textContent = '';
+  });
 
   document.getElementById('reload').addEventListener('click', function(){
     try { localStorage.removeItem('pmk61emu/html'); } catch (e) {}
