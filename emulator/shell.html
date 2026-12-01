@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>МК-61 — оболочка</title>
+<style>
+  :root{
+    --bg:#0f1316; --panel:#192027; --line:#2a343d; --txt:#e6eef5; --dim:#8b9aa8;
+    --acc:#39c5a0; --ind:#203830; --indtxt:#73fbde;
+    --key:#e2e8ee; --keytxt:#232a31;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--txt);font-family:system-ui,Roboto,sans-serif}
+  body{padding:8px 8px 28px;max-width:560px;margin:0 auto}
+  header{display:flex;align-items:center;gap:6px;margin:2px 0 10px}
+  header h1{font-size:14px;font-weight:600;margin:0;flex:1;letter-spacing:.2px}
+  header button{background:var(--panel);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font-size:13px}
+  #ind{display:flex;justify-content:center;gap:2px;background:var(--ind);border:1px solid #2d4a40;border-radius:10px;padding:10px 6px;margin-bottom:10px;overflow:hidden}
+  #ind div{width:22px;text-align:center;font:600 22px/1.1 monospace;color:var(--indtxt);font-style:italic}
+  #keys{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+  .k{border:0;border-radius:9px;padding:0;height:46px;font:700 17px/1 monospace;background:var(--key);color:var(--keytxt);
+     box-shadow:0 3px 0 #9aa6b2;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:1px;user-select:none}
+  .k:active{transform:translateY(2px);box-shadow:0 1px 0 #9aa6b2}
+  .k small{font:600 9px/1 sans-serif;opacity:.8}
+  .k.f{background:#f1df44;box-shadow:0 3px 0 #b19f04}
+  .k.f:active{box-shadow:0 1px 0 #b19f04}
+  .k.t{background:#3a434b;color:#f2f6fa;box-shadow:0 3px 0 #1a232b}
+  .k.t:active{box-shadow:0 1px 0 #1a232b}
+  .k.kk{background:#5bc8ec;color:#0d2229;box-shadow:0 3px 0 #389dba}
+  .k.kk:active{box-shadow:0 1px 0 #389dba}
+  .k.cx{background:#f03945;color:#fff;box-shadow:0 3px 0 #b02935}
+  .k.cx:active{box-shadow:0 1px 0 #b02935}
+  #regs{margin-top:12px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px;
+        display:grid;grid-template-columns:repeat(4,1fr);gap:5px;font:12px/1.4 monospace}
+  #regs span{display:flex;justify-content:space-between;gap:4px;color:var(--dim);background:#131a20;border-radius:6px;padding:4px 6px;min-height:22px}
+  #regs b{color:var(--acc);font-weight:600;overflow:hidden;white-space:nowrap}
+  #msg{margin-top:10px;color:#ffb4a2;font-size:13px;line-height:1.45}
+  #engine{position:absolute;left:-10000px;top:0;width:700px;height:640px;visibility:hidden}
+</style>
+</head>
+<body>
+<header>
+  <h1>МК-61 · оболочка</h1>
+  <button id="on">ВКЛ</button>
+  <button id="reload">Обновить</button>
+</header>
+<div id="ind"></div>
+<div id="keys"></div>
+<div id="regs"></div>
+<div id="msg">Загружаю ядро…</div>
+<iframe id="engine" title="движок"></iframe>
+<script>
+(function(){
+  'use strict';
+
+  var K = [
+    ['F','11;9','f',''],      ['→','7;9','t','x<0'],   ['←','9;9','t','x=0'],
+    ['В/О','4;9','t','x≥0'],  ['С/П','2;9','t','x≠0'],
+    ['K','10;9','kk',''],     ['П→X','8;9','t','L0'],  ['X→П','6;9','t','L1'],
+    ['БП','3;9','t','L2'],    ['ПП','5;9','t','L3'],
+    ['7','9;1','','sin'],     ['8','10;1','','cos'],   ['9','11;1','','tg'],
+    ['−','3;8','','√'],       ['÷','5;8','','1/x'],
+    ['4','6;1','','sin⁻¹'],   ['5','7;1','','cos⁻¹'],  ['6','8;1','','tg⁻¹'],
+    ['+','2;8','','π'],       ['×','4;8','','x²'],
+    ['1','3;1','','eˣ'],      ['2','4;1','','lg'],      ['3','5;1','','ln'],
+    ['↔','6;8','','xʸ'],      ['В↑','11;8','','Вx'],
+    ['0','2;1','','10ˣ'],     [',','7;8','',''],        ['/−/','8;8','','АВТ'],
+    ['ВП','9;8','','ПРГ'],    ['Cx','10;8','cx','']
+  ];
+
+  var fr   = document.getElementById('engine');
+  var msg  = document.getElementById('msg');
+  var ind  = document.getElementById('ind');
+  var keys = document.getElementById('keys');
+  var regs = document.getElementById('regs');
+  var doc  = null;
+  var timer = null;
+
+  /* ---------- индикатор ---------- */
+  var cells = [];
+  for (var i = 0; i < 12; i++) {
+    var d = document.createElement('div');
+    d.textContent = '';
+    ind.appendChild(d);
+    cells.push(d);
+  }
+
+  /* ---------- клавиатура ---------- */
+  K.forEach(function(k){
+    var b = document.createElement('button');
+    b.className = 'k ' + k[2];
+    b.type = 'button';
+    b.setAttribute('data-xy', k[1]);
+    if (k[3]) {
+      var s = document.createElement('small');
+      s.textContent = k[3];
+      b.appendChild(s);
+    }
+    var t = document.createElement('span');
+    t.textContent = k[0];
+    b.appendChild(t);
+    b.addEventListener('click', function(){ press(k[1]); });
+    keys.appendChild(b);
+  });
+
+  /* ---------- поле регистров ---------- */
+  var R = [
+    ['X','С_1'], ['Y','С_2'], ['Z','С_3'], ['T','С_4'], ['X1','С_0'],
+    ['R0','Р0'], ['R1','Р1'], ['R2','Р2'], ['R3','Р3'], ['R4','Р4'],
+    ['R5','Р5'], ['R6','Р6'], ['R7','Р7'], ['R8','Р8'], ['R9','Р9'],
+    ['A','Р10'], ['B','Р11'], ['C','Р12'], ['D','Р13'], ['E','Р14'],
+    ['СК','СК']
+  ];
+  var rpairs = R.map(function(r){
+    var s = document.createElement('span');
+    var lab = document.createElement('i');
+    lab.textContent = r[0] + ':';
+    lab.style.fontStyle = 'normal';
+    lab.style.opacity = '.75';
+    var val = document.createElement('b');
+    val.textContent = '';
+    s.appendChild(lab); s.appendChild(val);
+    regs.appendChild(s);
+    return { id: r[1], el: val };
+  });
+
+  /* ---------- нажатие ---------- */
+  function press(xy){
+    if (!doc) return;
+    var root = doc.querySelector('#Калькулятор') && doc.querySelector('#Калькулятор [data-кнопка]')
+             ? doc.querySelector('#Калькулятор')
+             : doc;
+    var el = root.querySelector('[data-кнопка="' + xy + '"]');
+    if (!el) el = doc.querySelector('#МК-61 [data-кнопка="' + xy + '"]');
+    if (!el) return;
+    try {
+      el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+      el.dispatchEvent(new MouseEvent('mouseup',   { bubbles: true, cancelable: true }));
+    } catch (e) {
+      if (el.onmousedown) el.onmousedown({ target: el, preventDefault: function(){} });
+    }
+  }
+
+  /* ---------- чтение состояния ядра ---------- */
+  function activeRoot(){
+    var c = doc.querySelector('#Калькулятор');
+    if (c && c.querySelector('.знакоместо')) return c;
+    return doc.querySelector('#МК-61') || doc;
+  }
+
+  function refresh(){
+    if (!doc) return;
+    try {
+      var root = activeRoot();
+      var zm = root.querySelectorAll('.знакоместо');
+      for (var i = 0; i < cells.length; i++) {
+        var v = zm[i] ? zm[i].value : '';
+        if (cells[i].textContent !== v) cells[i].textContent = v;
+      }
+      rpairs.forEach(function(p){
+        var el = doc.getElementById(p.id);
+        var v = el ? (el.value || '') : '';
+        if (p.el.textContent !== v) p.el.textContent = v;
+      });
+    } catch (e) { /* ядро ещё не готово */ }
+  }
+
+  /* ---------- загрузка движка ---------- */
+  function fromCache(){
+    try { var t = localStorage.getItem('pmk61emu/html'); return t && t.indexOf('data-кнопка') > 0 ? t : null; }
+    catch (e) { return null; }
+  }
+  function toCache(t){ try { localStorage.setItem('pmk61emu/html', t); } catch (e) {} }
+
+  function getHTML(){
+    var c = fromCache();
+    if (c) return Promise.resolve(c);
+    var urls = [
+      'emulator.html',
+      'https://cdn.jsdelivr.net/gh/greagre/emulator@main/emulator.html'
+    ];
+    var i = 0;
+    function next(){
+      if (i >= urls.length) return Promise.resolve(null);
+      var u = urls[i++];
+      return fetch(u, { cache: 'force-cache' })
+        .then(function(r){ if (!r.ok) throw 0; return r.text(); })
+        .then(function(t){
+          if (!t || t.indexOf('data-кнопка') < 0) throw 0;
+          toCache(t);
+          return t;
+        })
+        .catch(next);
+    }
+    return next();
+  }
+
+  function started(){
+    msg.textContent = '';
+    refresh();
+    if (timer) clearInterval(timer);
+    timer = setInterval(refresh, 150);
+  }
+
+  function waitReady(tries){
+    var d = null;
+    try { d = fr.contentDocument; } catch (e) {}
+    if (d && d.querySelector('[data-кнопка]')) { doc = d; started(); return; }
+    if (tries > 80) { msg.textContent = 'Ядро загрузилось, но кнопки в нём не нашлись.'; return; }
+    setTimeout(function(){ waitReady(tries + 1); }, 100);
+  }
+
+  fr.addEventListener('load', function(){ waitReady(0); });
+
+  getHTML().then(function(html){
+    if (!html) {
+      msg.textContent = 'Не удалось получить emulator.html ни локально, ни с jsDelivr. Проверь сеть и нажми «Обновить».';
+      return;
+    }
+    msg.textContent = 'Запускаю ядро…';
+    fr.srcdoc = html;
+  });
+
+  /* ---------- кнопки оболочки ---------- */
+  document.getElementById('on').addEventListener('click', function(){
+    if (!doc) return;
+    var c = doc.querySelector('#Калькулятор');
+    var r = (c && c.querySelector('input[data-название="ВКЛ"]')) || doc.querySelector('#МК-61 input[data-название="ВКЛ"]');
+    if (r) r.click();
+    setTimeout(refresh, 120);
+  });
+
+  document.getElementById('reload').addEventListener('click', function(){
+    try { localStorage.removeItem('pmk61emu/html'); } catch (e) {}
+    location.reload();
+  });
+})();
+</script>
+</body>
+</html>
