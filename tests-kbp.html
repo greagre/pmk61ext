@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pmk61 — косвенные переходы</title>
+<style>
+  :root { --ok:#1a7f37; --bad:#c62828; --line:#d5d8dc; }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:18px 14px 40px; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size:15px; color:#1b1f23; background:#f6f7f9; line-height:1.45; }
+  h1 { font-size:19px; margin:0 0 4px; }
+  .sub { color:#5b6570; font-size:13px; margin-bottom:14px; }
+  button { font:inherit; font-weight:600; padding:11px 18px; border:0; border-radius:10px; background:#2563eb; color:#fff; cursor:pointer; }
+  button:active { background:#1d4ed8; }
+  #summary { margin:14px 0 10px; font-weight:700; font-size:16px; }
+  .pass { color: var(--ok); }
+  .fail { color: var(--bad); }
+  table { width:100%; border-collapse:collapse; background:#fff; font-size:13px; }
+  th, td { border:1px solid var(--line); padding:7px 8px; text-align:left; vertical-align:top; }
+  th { background:#eef0f3; font-size:12px; }
+  td.mark { width:26px; text-align:center; font-weight:700; }
+  td.mark.ok { color: var(--ok); }
+  td.mark.bad { color: var(--bad); }
+  .hex { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; white-space:nowrap; }
+  .note { margin-top:16px; color:#5b6570; font-size:12px; }
+  .err { color: var(--bad); font-weight:600; }
+  .hintbox { background:#eef4ff; border:1px solid #c4d6f5; border-radius:10px; padding:10px 12px; margin:0 0 14px; font-size:13px; }
+  .warn { background:#fff3cd; border:1px solid #e0c068; border-radius:10px; padding:10px 12px; margin:0 0 14px; font-size:13px; }
+</style>
+</head>
+<body>
+
+<h1>pmk61 — косвенные переходы</h1>
+<div class="sub">К БП <span class="hex">80+r</span> и К ПП <span class="hex">A0+r</span>: адрес берётся из регистра. Ядро <span class="hex">core.js</span> + <span class="hex">profiles.js</span>, модель <span class="hex">mk-61</span>.</div>
+
+<div id="stale"></div>
+
+<div class="hintbox">
+  <b>Что здесь проверяется.</b> Регистр при обращении модифицируется: R0…R3 уменьшаются на 1, R4…R6 увеличиваются на 1, R7 и выше не меняются.
+  Адрес для перехода берётся из регистра уже после модификации.
+  Программы собраны так, что при неверном адресе в X попадёт <span class="hex">7</span>, а не ожидаемое число — подмена сразу видна.
+</div>
+
+<button id="go">Прогнать</button>
+<div id="summary">—</div>
+<table id="out">
+  <thead>
+    <tr><th></th><th>Кейс</th><th>Программа</th><th>Ожидание</th><th>Факт</th></tr>
+  </thead>
+  <tbody></tbody>
+</table>
+
+<div class="note">
+  Кейс считается верным, когда ячейка не совпала с ожиданием: красная строка означает расхождение ядра с описанием модификации регистров.
+  Рядом должны лежать <span class="hex">core.js</span> и <span class="hex">profiles.js</span>.
+</div>
+
+<script src="core.js?v=14"></script>
+<script src="profiles.js?v=14"></script>
+<script>
+(function () {
+  'use strict';
+
+  var MODEL = 'mk-61';
+
+  /* Адреса в программах записаны как ячейки.
+     0x50 — С/П, 0x52 — В/О, 0x61/0x64/0x67 — П→x 1/4/7. */
+
+  var CASES = [
+    { name: 'К БП 7: R7 = 4 → адрес 4',
+      prog: [0x87, 0x07, 0x50, 0x50, 0x67, 0x50], regs: { 7: 4 }, expect: { x: 4 },
+      about: 'R7 не модифицируется: после перехода читаем R7 и получаем 4; при непереходе X = 7 из ячейки 1' },
+
+    { name: 'К БП 1: R1 = 5 → адрес 4, R1 = 4',
+      prog: [0x81, 0x07, 0x50, 0x50, 0x61, 0x50], regs: { 1: 5 }, expect: { x: 4 },
+      about: 'R1 уменьшился на 1, переход на 4, там П→x 1 читает уже модифицированное значение' },
+
+    { name: 'К БП 4: R4 = 3 → адрес 4, R4 = 4',
+      prog: [0x84, 0x07, 0x50, 0x50, 0x64, 0x50], regs: { 4: 3 }, expect: { x: 4 },
+      about: 'R4 увеличился на 1 — обратное направление модификации' },
+
+    { name: 'К ПП 7: вызов подпрограммы по адресу из R7',
+      prog: [0xA7, 0x50, 0x00, 0x05, 0x52], regs: { 7: 3 }, expect: { x: 5 },
+      about: 'переход на 3, там цифра 5, затем В/О возвращает на 1 — С/П с X = 5' },
+
+    { name: 'К ПП 1: R1 = 4 → адрес 3, возврат на ip + 1',
+      prog: [0xA1, 0x50, 0x00, 0x09, 0x52], regs: { 1: 4 }, expect: { x: 9 },
+      about: 'R1 уменьшился до 3, вызвана ячейка 3, возврат пришёл на 1, а не на 0' }
+  ];
+
+  function fmtProg(p) {
+    if (Array.isArray(p)) {
+      return p.map(function (c) {
+        var s = (c & 255).toString(16).toUpperCase();
+        return s.length < 2 ? '0' + s : s;
+      }).join(' ');
+    }
+    return String(p || '—');
+  }
+
+  function fmtNum(v) {
+    if (typeof v !== 'number' || !isFinite(v)) return String(v);
+    if (Object.is(v, -0)) return '-0';
+    var s = Math.abs(v) >= 1e8 || (Math.abs(v) < 1e-6 && v !== 0)
+      ? v.toExponential(6)
+      : String(Math.round(v * 1e8) / 1e8);
+    return s.replace('.', ',');
+  }
+
+  function checkFresh() {
+    var el = document.getElementById('stale');
+    el.innerHTML = '';
+    if (typeof MKCore === 'undefined' || typeof MKProfiles === 'undefined') return;
+    var bad = [];
+    var p = MKProfiles.get(MODEL);
+    if (p && p.progLen !== 105) bad.push('progLen у mk-61 = ' + p.progLen + ', ожидалось 105');
+    if (MKProfiles.formatAddr(104, MODEL) !== '-4') bad.push('formatAddr(104) = "' + MKProfiles.formatAddr(104, MODEL) + '", ожидалось "-4"');
+    if (bad.length) {
+      el.innerHTML = '<div class="warn"><b>Загружена старая копия файлов.</b><br>' + bad.join('<br>') +
+        '<br>Обнови страницу с очисткой кэша.</div>';
+    }
+  }
+
+  function runCase(c) {
+    var profile = MKProfiles.get(MODEL);
+    if (!profile) return { text: 'нет профиля ' + MODEL, ok: false };
+
+    try {
+      var ct = MKCore.create(profile);
+      ct.setProgram(c.prog);
+      if (c.regs) {
+        Object.keys(c.regs).forEach(function (k) { ct.setRegister(Number(k), c.regs[k]); });
+      }
+      if (typeof c.x === 'number') ct.setX(c.x);
+      ct.run(c.limit || 500);
+
+      var st = ct.ST;
+      if (st.err) return { text: 'ЕГГОГ', err: true };
+      return { text: 'X = ' + fmtNum(st.X), x: st.X, err: false };
+    } catch (e) {
+      return { text: 'сбой: ' + e.message, err: true, ok: false };
+    }
+  }
+
+  function passes(c, got) {
+    var e = c.expect;
+    if (e.text !== undefined) return String(got.text) === String(e.text);
+    if (e.err === true) return got.err === true;
+    if (e.err === false) return got.err === false;
+    if (e.x !== undefined) return !got.err && Math.abs((got.x || 0) - e.x) < 1e-6;
+    return false;
+  }
+
+  function expectText(c) {
+    var e = c.expect;
+    if (e.text !== undefined) return e.text;
+    if (e.err === true) return 'ЕГГОГ';
+    if (e.err === false) return 'без ошибки';
+    if (e.x !== undefined) return 'X = ' + fmtNum(e.x);
+    return '—';
+  }
+
+  function go() {
+    var tbody = document.querySelector('#out tbody');
+    var summary = document.getElementById('summary');
+    tbody.innerHTML = '';
+
+    if (typeof MKCore === 'undefined' || typeof MKProfiles === 'undefined') {
+      summary.className = 'fail';
+      summary.textContent = 'Ядро не загрузилось: нет core.js или profiles.js рядом с этой страницей';
+      return;
+    }
+
+    checkFresh();
+
+    var passed = 0, total = 0, html = '';
+
+    CASES.forEach(function (c) {
+      var got = runCase(c);
+      var ok = passes(c, got);
+      total++;
+      if (ok) passed++;
+
+      var note = c.about ? '<br><span style="color:#6b7280;font-size:12px">' + c.about + '</span>' : '';
+
+      html += '<tr>' +
+        '<td class="mark ' + (ok ? 'ok' : 'bad') + '">' + (ok ? '✓' : '✗') + '</td>' +
+        '<td>' + c.name + note + '</td>' +
+        '<td class="hex">' + fmtProg(c.prog) + '</td>' +
+        '<td>' + expectText(c) + '</td>' +
+        '<td' + (ok ? '' : ' class="err"') + '>' + got.text + '</td>' +
+        '</tr>';
+    });
+
+    tbody.innerHTML = html;
+
+    summary.className = passed === total ? 'pass' : 'fail';
+    summary.textContent = 'Пройдено ' + passed + ' из ' + total;
+  }
+
+  document.getElementById('go').addEventListener('click', go);
+  go();
+})();
+</script>
+</body>
+</html>
