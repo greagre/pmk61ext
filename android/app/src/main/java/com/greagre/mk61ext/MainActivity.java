@@ -2,6 +2,7 @@ package com.greagre.mk61ext;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.DownloadManager;
 import android.content.ContentValues;
 import android.content.DialogInterface;
 import android.content.Intent;
@@ -49,13 +50,22 @@ import java.util.Map;
  *
  * Изменение 01.12.2026 (версия 4 APK) — внешняя память:
  *  • WebChromeClient.onShowFileChooser — кнопка «Импорт» открывает выбор файла.
- *    Без него клик по <input type="file"> в WebView молчит.
  *  • Мост window.MKAndroid.saveText(name, text) — запись файла программы
- *    в «Загрузки». Нужен потому, что a.download + blob: в WebView не работают:
- *    без setDownloadListener ссылка просто игнорируется.
+ *    в «Загрузки» через MediaStore.
  *  • onJsAlert / onJsConfirm / onJsPrompt — без WebChromeClient они молча
  *    возвращали false, и подтверждения в интерфейсе не срабатывали.
  *  • setDownloadListener — ссылки http/https открываются в браузере.
+ *
+ * Изменение 01.12.2026 (версия 5 APK) — сохранение стало понятным:
+ *  • safeName пропускает ЛЮБЫЕ буквы, включая русские. Раньше разрешалась
+ *    только латиница с цифрами, и имя «Моя программа» превращалось
+ *    в «________ _____.json» — человек вводил название, а получал черту.
+ *  • saveAs(name, text) — системное окно ACTION_CREATE_DOCUMENT: человек сам
+ *    выбирает папку и имя. Результат возвращается в страницу вызовом
+ *    window.MKANDROID._done(ok, имя) через evaluateJavascript.
+ *  • openDownloads() — открыть системное приложение «Загрузки», чтобы
+ *    сразу увидеть записанный файл.
+ *  • canPick() — по нему страница понимает, показывать ли кнопку выбора папки.
  */
 public class MainActivity extends Activity {
 
@@ -70,10 +80,17 @@ public class MainActivity extends Activity {
     /** Код запроса выбора файла: им же отвечает onActivityResult. */
     private static final int REQ_FILE = 1001;
 
+    /** Код запроса «Сохранить как» (выбор папки системным окном). */
+    private static final int REQ_SAVE = 1002;
+
     private WebView web;
 
     /** Сюда WebView кладёт «куда вернуть выбранный файл». */
     private ValueCallback<Uri[]> filePathCallback;
+
+    /** Данные, ожидающие выбора папки в ACTION_CREATE_DOCUMENT. */
+    private String pendingSaveName;
+    private String pendingSaveText;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -240,7 +257,7 @@ public class MainActivity extends Activity {
         setContentView(web);
     }
 
-    /* ================= выбор файла ================= */
+    /* ================= выбор файла и выбор папки ================= */
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
@@ -266,14 +283,79 @@ public class MainActivity extends Activity {
             filePathCallback = null;
             return;
         }
+
+        if (requestCode == REQ_SAVE) {
+            String name = pendingSaveName;
+            String text = pendingSaveText;
+            pendingSaveName = null;
+            pendingSaveText = null;
+
+            boolean ok = false;
+            if (resultCode == Activity.RESULT_OK && data != null && text != null) {
+                Uri uri = data.getData();
+                if (uri != null) ok = writeToUri(uri, text);
+            }
+
+            // Отвечаем странице: она покажет окно «Файл сохранён» либо
+            // тихо скажет, что сохранение отменили.
+            callDone(ok, ok ? name : "");
+            return;
+        }
+
         super.onActivityResult(requestCode, resultCode, data);
+    }
+
+    /** Запись текста в адрес, который выбрал человек (SAF). */
+    private boolean writeToUri(Uri uri, String text) {
+        OutputStream out = null;
+        try {
+            out = getContentResolver().openOutputStream(uri, "w");
+            if (out == null) return false;
+            out.write(text.getBytes(Charset.forName("UTF-8")));
+            out.flush();
+            return true;
+        } catch (Exception e) {
+            return false;
+        } finally {
+            if (out != null) {
+                try { out.close(); } catch (Exception ignored) { }
+            }
+        }
+    }
+
+    /** Вернуть результат выбора папки в страницу. */
+    private void callDone(final boolean ok, final String where) {
+        if (web == null) return;
+
+        final String js = "window.MKANDROID&&window.MKANDROID._done&&window.MKANDROID._done("
+                + (ok ? "true" : "false") + ",'" + jsEscape(where) + "')";
+
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (web == null) return;
+                try {
+                    web.evaluateJavascript(js, null);
+                } catch (Exception ignored) {
+                }
+            }
+        });
+    }
+
+    private static String jsEscape(String s) {
+        if (s == null) return "";
+        String out = s.replace("\\", "\\\\").replace("'", "\\'").replace("\n", " ");
+        return out;
     }
 
     /* ================= запись файла в «Загрузки» ================= */
 
     /**
-     * Мост для страницы. Вызывается как window.MKAndroid.saveText('имя', 'текст').
-     * Возвращает true, если файл записан.
+     * Мост для страницы:
+     *   window.MKAndroid.saveText('имя', 'текст')  — записать в «Загрузки»
+     *   window.MKAndroid.saveAs('имя', 'текст')    — выбрать папку системным окном
+     *   window.MKAndroid.openDownloads()           — открыть приложение «Загрузки»
+     *   window.MKAndroid.canSave() / canPick()     — что умеем
      */
     public class Bridge {
 
@@ -286,9 +368,57 @@ public class MainActivity extends Activity {
             }
         }
 
+        /** Системное окно «Сохранить как»: папку и имя выбирает человек. */
+        @JavascriptInterface
+        public void saveAs(final String name, final String text) {
+            final String safe = safeName(name);
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    pendingSaveName = safe;
+                    pendingSaveText = text == null ? "" : text;
+
+                    Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                    i.addCategory(Intent.CATEGORY_OPENABLE);
+                    i.setType("application/json");
+                    i.putExtra(Intent.EXTRA_TITLE, safe);
+
+                    try {
+                        startActivityForResult(i, REQ_SAVE);
+                    } catch (Exception e) {
+                        pendingSaveName = null;
+                        pendingSaveText = null;
+                        toast("Системное окно сохранения не открылось");
+                        callDone(false, "");
+                    }
+                }
+            });
+        }
+
+        /** Открыть системное приложение «Загрузки». */
+        @JavascriptInterface
+        public void openDownloads() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        startActivity(new Intent(DownloadManager.ACTION_VIEW_DOWNLOADS));
+                    } catch (Exception e) {
+                        toast("Приложение «Загрузки» не открылось");
+                    }
+                }
+            });
+        }
+
         /** Пробная функция: страница по ней понимает, что мост жив. */
         @JavascriptInterface
         public boolean canSave() {
+            return true;
+        }
+
+        /** Есть ли выбор папки системным окном. */
+        @JavascriptInterface
+        public boolean canPick() {
             return true;
         }
     }
@@ -351,7 +481,13 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Имя без слэшей и служебных символов, чтобы файл точно создался. */
+    /**
+     * Имя файла без того, что файловая система не примет.
+     *
+     * ВАЖНО: пропускаются ЛЮБЫЕ буквы и цифры, в том числе русские.
+     * Раньше разрешалась только латиница, и «Моя программа» превращалась
+     * в «________ _____.json»: человек вводил название, а видел прочерки.
+     */
     private static String safeName(String name) {
         String n = (name == null) ? "" : name.trim();
         if (n.isEmpty()) return "mk61-programs.json";
@@ -359,14 +495,25 @@ public class MainActivity extends Activity {
         StringBuilder b = new StringBuilder();
         for (int i = 0; i < n.length(); i++) {
             char c = n.charAt(i);
-            boolean ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
-                    || (c >= '0' && c <= '9') || c == '.' || c == '-' || c == '_'
-                    || c == ' ' || c == '(' || c == ')';
-            b.append(ok ? c : '_');
+
+            boolean bad = (c == '/') || (c == '\\') || (c == ':') || (c == '*')
+                    || (c == '?') || (c == '"') || (c == '<') || (c == '>')
+                    || (c == '|') || (c < ' ');
+
+            if (!bad) b.append(c);
         }
+
         String out = b.toString().trim();
+
+        // Имя не должно начинаться с точки и не должно быть пустым.
+        while (out.startsWith(".")) out = out.substring(1);
+        out = out.trim();
         if (out.isEmpty()) out = "mk61-programs.json";
+
+        // Слишком длинное имя режем, но расширение сохраняем.
         if (out.length() > 120) out = out.substring(0, 120);
+
+        if (!out.toLowerCase().endsWith(".json")) out = out + ".json";
         return out;
     }
 
