@@ -25,13 +25,15 @@
     padding:8px 10px;margin:4px 0 6px;overflow:hidden}
   #ind{display:flex;justify-content:flex-end;gap:3px}
   .dg{flex:1 1 0;min-width:0;text-align:center;font-family:"Courier New",monospace;
-    font-size:26px;font-weight:700;line-height:1.25;color:var(--dim);
+    font-size:24px;font-weight:700;line-height:1.25;color:var(--dim);
     background:#0d1f15;border-radius:5px;padding:2px 0;position:relative}
   .dg.on{color:var(--on);text-shadow:0 0 9px rgba(124,252,155,.55)}
-  .dg i{font-style:normal;position:absolute;right:-1px;bottom:0;font-size:26px;line-height:1}
+  .dg.sep{background:transparent}
+  .dg i{font-style:normal;position:absolute;right:-1px;bottom:0;font-size:24px;line-height:1}
   .dg i.off{display:none}
 
   #diag{font-size:11.5px;color:var(--muted);line-height:1.45;margin:2px 0 10px;word-break:break-word}
+  #diag b{color:#cfd9e6;font-weight:600}
   .lbl{font-size:11px;letter-spacing:.8px;color:var(--muted);text-transform:uppercase;margin:12px 0 6px}
 
   #keys{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
@@ -92,7 +94,7 @@
 
   var DIR = 'https://cdn.jsdelivr.net/gh/greagre/emulator@main/';
   var SRC = [
-    {url:'./emulator.html?v=8', name:'локально'},
+    {url:'./emulator.html?v=9', name:'локально'},
     {url:DIR+'emulator.html', name:'jsDelivr'}
   ];
   var KEY = 'mk61_core_html_v2';
@@ -211,8 +213,10 @@
   /* ---------- живой корпус ---------- */
   function vis(el){
     if (!el) return false;
-    var r = el.getBoundingClientRect();
-    return r.width > 0 && r.height > 0;
+    try {
+      var r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    } catch(e){ return false; }
   }
 
   function findRoot(){
@@ -232,7 +236,7 @@
       if (!vis(kb[j])) continue;
       var q = kb[j].parentNode;
       while (q && q !== doc.body && q !== doc.documentElement){
-        if (q.querySelectorAll('[data-название^="Знакоместо_"]').length >= 10) return q;
+        if (q.querySelectorAll('[data-название^="Знакоместо_"]').length >= 8) return q;
         q = q.parentNode;
       }
     }
@@ -296,56 +300,112 @@
   }
 
   /* ---------- индикатор ---------- */
-  var MARKS = {10:'−', 11:'E', 12:'Г', 13:'C', 14:' '};
+  var MARKS = {10:'−', 11:'E', 12:'L', 13:'C', 14:' '};
+
+  /* собираем знакоместа из живого корпуса: сколько их есть, столько и рисуем */
+  function collectZnamesta(){
+    var sc = scopes();
+    for (var s=0;s<sc.length;s++){
+      var all = sc[s].querySelectorAll('[data-название]');
+      var arr = [];
+      for (var i=0;i<all.length;i++){
+        var nm = all[i].getAttribute('data-название') || '';
+        var m = /^Знакоместо_(\d+)$/.exec(nm);
+        if (m) arr.push({n:+m[1], el:all[i]});
+      }
+      if (!arr.length) continue;
+      var visArr = [];
+      for (var v=0;v<arr.length;v++) if (vis(arr[v].el)) visArr.push(arr[v]);
+      var use = (visArr.length >= 8) ? visArr : arr;
+      use.sort(function(a,b){ return a.n - b.n; });
+      var out = [], seen = {};
+      for (var k=0;k<use.length;k++){
+        if (seen[use[k].n]) continue;
+        seen[use[k].n] = 1;
+        out.push(use[k]);
+      }
+      if (out.length >= 8) return out;
+    }
+    return [];
+  }
+
+  function idxOf(el, map){
+    var raw = srcOf(el);
+    if (!raw) return -1;
+    if (map){
+      var k = map[raw.length + '|' + raw.slice(-48)];
+      if (k !== undefined) return k;
+    }
+    var alt = (el.getAttribute('alt') || el.getAttribute('data-цифра') || '').trim();
+    if (/^[0-9]$/.test(alt)) return +alt;
+    return -1;
+  }
 
   function readInd(){
     var map = digitMap();
+    var list = collectZnamesta();
     var out = [];
-    for (var i=0;i<12;i++){
-      var cell = pick('Знакоместо_' + i);
-      var ch = null, lit = false, raw = '';
-      if (cell){
-        raw = srcOf(cell);
-        if (map && raw){
-          var key = raw.length + '|' + raw.slice(-48);
-          var k = map[key];
-          if (k !== undefined){
-            if (k <= 9) { ch = String(k); lit = true; }
-            else if (k <= 14) { ch = MARKS[k] || ' '; lit = true; }
-            // 15 и выше — погашено
-          } else {
-            var alt = cell.getAttribute('alt') || cell.getAttribute('data-цифра') || '';
-            if (alt) { ch = String(alt).slice(0,1); lit = true; }
-          }
-        } else {
-          var alt2 = cell.getAttribute('alt') || cell.getAttribute('data-цифра') || '';
-          if (alt2) { ch = String(alt2).slice(0,1); lit = true; }
-        }
+
+    if (list.length){
+      for (var i=0;i<list.length;i++){
+        var el = list[i].el;
+        var idx = idxOf(el, map);
+        var cp = commaPic();
+        var zel = pick('Запятая_' + list[i].n);
+        out.push({
+          n: list[i].n,
+          idx: idx,
+          cell: el,
+          comma: !!(zel && cp && srcOf(zel) === cp)
+        });
       }
-      var zel = pick('Запятая_' + i);
-      var cp = commaPic();
-      var comma = !!(zel && cp && srcOf(zel) === cp);
-      out.push({ch:ch, lit:lit, comma:comma, raw:raw});
+      return out;
+    }
+
+    /* запасной путь — ровно 12 по номерам */
+    for (var j=0;j<12;j++){
+      var c2 = pick('Знакоместо_' + j);
+      var cp2 = commaPic();
+      var z2 = pick('Запятая_' + j);
+      out.push({
+        n: j,
+        idx: c2 ? idxOf(c2, map) : -1,
+        cell: c2,
+        comma: !!(z2 && cp2 && srcOf(z2) === cp2)
+      });
     }
     return out;
   }
 
+  function symOf(c){
+    if (c.idx >= 0 && c.idx <= 9) return {ch:String(c.idx), lit:true};
+    if (c.idx >= 10 && c.idx <= 14){
+      var alt = c.cell ? (c.cell.getAttribute('alt') || '').trim() : '';
+      return {ch: alt || MARKS[c.idx] || '·', lit:true};
+    }
+    if (c.idx === 15) return {ch:'8', lit:false};
+    var alt2 = c.cell ? (c.cell.getAttribute('alt') || '').trim() : '';
+    if (alt2) return {ch:alt2.slice(0,1), lit:true};
+    return {ch:'8', lit:false};
+  }
+
   function renderInd(cells){
-    if (indEl.childNodes.length !== 12){
+    if (indEl.childNodes.length !== cells.length){
       indEl.innerHTML = '';
-      for (var i=0;i<12;i++){
+      for (var i=0;i<cells.length;i++){
         var d = document.createElement('div');
         d.className = 'dg';
         d.innerHTML = '8<i class="off">,</i>';
         indEl.appendChild(d);
       }
     }
-    for (var j=0;j<12;j++){
+    for (var j=0;j<cells.length;j++){
       var el = indEl.childNodes[j];
-      var c = cells[j];
-      el.className = 'dg' + (c.lit ? ' on' : '');
-      el.firstChild.nodeValue = c.lit ? (c.ch || ' ') : '8';
-      el.lastChild.className = c.comma ? '' : 'off';
+      if (!el) continue;
+      var sym = symOf(cells[j]);
+      el.className = 'dg' + (sym.lit ? ' on' : '');
+      el.firstChild.nodeValue = sym.ch || ' ';
+      el.lastChild.className = cells[j].comma ? '' : 'off';
     }
   }
 
@@ -389,16 +449,25 @@
     renderInd(cells);
     renderRegs();
 
-    var zn = root ? root.querySelectorAll('[data-название^="Знакоместо_"]').length
-                  : doc.querySelectorAll('[data-название^="Знакоместо_"]').length;
-    var kn = root ? root.querySelectorAll('[data-кнопка]').length
-                  : doc.querySelectorAll('[data-кнопка]').length;
-    var text = cells.map(function(c){ return c.lit ? (c.ch || ' ') : '·'; }).join('');
-    var raw0 = cells[0] && cells[0].raw ? cells[0].raw.slice(0, 42) : '—';
+    var litCount = 0, text = '', idxLine = '';
+    var parts = [], idxParts = [];
+    for (var i=0;i<cells.length;i++){
+      var sym = symOf(cells[i]);
+      if (sym.lit) litCount++;
+      parts.push(sym.lit ? (sym.ch || ' ') : '·');
+      idxParts.push(cells[i].idx);
+    }
+    text = parts.join('');
+    idxLine = idxParts.join(',');
 
-    diag.textContent = 'v8 · ' + srcName + ' · корпус: ' + (root ? 'найден' : 'нет') +
-      ' · знакомест ' + zn + ' · кнопок ' + kn + ' · нажатий ' + presses +
-      ' · Цифры: ' + (_digitsHow || '…') + ' · индикатор «' + text + '» · src: ' + raw0;
+    var kn = (root || doc).querySelectorAll('[data-кнопка]').length;
+
+    diag.innerHTML = '<b>v9</b> · ' + srcName + ' · корпус: ' + (root ? 'найден' : 'нет') +
+      ' · разрядов ' + cells.length + ' (горят ' + litCount + ')' +
+      ' · кнопок ' + kn + ' · нажатий ' + presses +
+      ' · Цифры: ' + (_digitsHow || '…') + '<br>' +
+      'индикатор «' + text + '»<br>' +
+      'индексы: ' + idxLine;
   }
 
   /* ---------- загрузка ядра ---------- */
