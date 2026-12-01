@@ -1,384 +1,392 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="ru">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="color-scheme" content="dark">
-<title>МК-61 — оболочка</title>
+<title>МК-61 · оболочка</title>
 <style>
   :root{
-    --bg:#0f1316; --panel:#192027; --line:#2a343d; --txt:#e6eef5; --dim:#8b9aa8;
-    --acc:#39c5a0; --ind:#203830; --indtxt:#73fbde;
-    --key:#e2e8ee; --keytxt:#232a31;
+    --bg:#0f1115; --panel:#161a21; --line:#252c36;
+    --on:#7CFC9B; --dim:#22402c; --txt:#e8edf3; --muted:#8b98a8;
+    --key:#e9edf2; --keyTxt:#12161c; --fun:#2a323d; --funTxt:#dbe4ee;
   }
   *{box-sizing:border-box}
-  html,body{margin:0;background:var(--bg);color:var(--txt);font-family:system-ui,Roboto,sans-serif}
-  body{padding:8px 8px 28px;max-width:560px;margin:0 auto}
-  header{display:flex;align-items:center;gap:6px;margin:2px 0 8px}
-  header h1{font-size:14px;font-weight:600;margin:0;flex:1;letter-spacing:.2px}
-  header button{background:var(--panel);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font-size:13px}
-  header button.on{background:#1d3a31;border-color:#2c5a4b;color:#8ff0d4}
-  .cap{font-size:11px;letter-spacing:1px;color:var(--dim);margin:0 0 4px 2px}
-  #indwrap{background:#0b1412;border:1px solid #2d4a40;border-radius:12px;padding:8px 6px}
-  #ind{display:flex;justify-content:center;gap:2px;overflow:hidden}
-  #ind div{flex:1 1 0;max-width:30px;min-height:36px;display:flex;align-items:center;justify-content:center;
-    background:var(--ind);border-radius:3px;font:600 24px/1 monospace;font-style:italic;color:var(--indtxt);
-    transition:color .08s}
-  #ind div.off{color:#2f5c50}
-  #diag{margin:6px 2px 10px;font:11px/1.45 monospace;color:var(--dim);word-wrap:break-word}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--txt);
+    font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+    -webkit-text-size-adjust:100%}
+  body{padding:10px 10px 28px;max-width:720px;margin:0 auto}
+  header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+  header .t{font-size:15px;font-weight:600;letter-spacing:.2px;flex:1 1 auto}
+  header button{background:var(--panel);color:var(--txt);border:1px solid var(--line);
+    border-radius:10px;padding:7px 11px;font-size:13px}
+  header button:active{background:#202834}
+
+  #indWrap{background:#0b1a12;border:1px solid #22352a;border-radius:12px;
+    padding:8px 10px;margin:4px 0 6px;overflow:hidden}
+  #ind{display:flex;justify-content:flex-end;gap:3px}
+  .dg{flex:1 1 0;min-width:0;text-align:center;font-family:"Courier New",monospace;
+    font-size:26px;font-weight:700;line-height:1.25;color:var(--dim);
+    background:#0d1f15;border-radius:5px;padding:2px 0;position:relative}
+  .dg.on{color:var(--on);text-shadow:0 0 9px rgba(124,252,155,.55)}
+  .dg i{font-style:normal;position:absolute;right:-1px;bottom:0;font-size:26px;line-height:1}
+  .dg i.off{display:none}
+
+  #diag{font-size:11.5px;color:var(--muted);line-height:1.45;margin:2px 0 10px;word-break:break-word}
+  .lbl{font-size:11px;letter-spacing:.8px;color:var(--muted);text-transform:uppercase;margin:12px 0 6px}
+
   #keys{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
-  .k{border:0;border-radius:9px;padding:0;height:50px;font:700 17px/1 monospace;background:var(--key);color:var(--keytxt);
-     box-shadow:0 3px 0 #9aa6b2;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:1px;user-select:none}
-  .k:active{transform:translateY(2px);box-shadow:0 1px 0 #9aa6b2}
-  .k small{font:600 9px/1 sans-serif;opacity:.8}
-  .k.f{background:#f1df44;box-shadow:0 3px 0 #b19f04}
-  .k.f:active{box-shadow:0 1px 0 #b19f04}
-  .k.t{background:#3a434b;color:#f2f6fa;box-shadow:0 3px 0 #1a232b}
-  .k.t:active{box-shadow:0 1px 0 #1a232b}
-  .k.kk{background:#5bc8ec;color:#0d2229;box-shadow:0 3px 0 #389dba}
-  .k.kk:active{box-shadow:0 1px 0 #389dba}
-  .k.cx{background:#f03945;color:#fff;box-shadow:0 3px 0 #b02935}
-  .k.cx:active{box-shadow:0 1px 0 #b02935}
-  #regs{margin-top:12px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px;
-        display:grid;grid-template-columns:repeat(3,1fr);gap:5px;font:12px/1.4 monospace}
-  #regs span{display:flex;justify-content:space-between;gap:4px;color:var(--dim);background:#131a20;border-radius:6px;padding:4px 6px;min-height:22px}
-  #regs b{color:var(--acc);font-weight:600;overflow:hidden;white-space:nowrap}
-  #msg{margin-top:10px;color:#ffb4a2;font-size:13px;line-height:1.45}
-  #engine{position:fixed;left:-10000px;top:0;width:700px;height:640px;opacity:0;pointer-events:none}
-  #engine.show{left:0;top:0;width:100%;height:62vh;opacity:1;pointer-events:auto;z-index:20;background:#0b1412;border-bottom:2px solid #2d4a40}
+  .k{position:relative;border:0;border-radius:11px;background:var(--key);color:var(--keyTxt);
+    padding:16px 2px 8px;font-size:20px;font-weight:700;line-height:1;
+    display:flex;flex-direction:column;align-items:center;justify-content:flex-end;
+    min-height:52px;font-family:inherit;box-shadow:0 2px 0 rgba(0,0,0,.28)}
+  .k:active{transform:translateY(1px);box-shadow:none;filter:brightness(.94)}
+  .k .s{position:absolute;top:3px;left:0;right:0;font-size:9.5px;font-weight:600;
+    color:#5a6878;letter-spacing:0;line-height:1}
+  .k.f{background:#f4e04d;color:#2b2a08}
+  .k.k{background:#5fd3f3;color:#062430}
+  .k.cx{background:#e14b4b;color:#fff}
+  .k.fn{background:var(--fun);color:var(--funTxt)}
+  .k.fn .s{color:#93a3b6}
+
+  #regs{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+  .rg{background:var(--panel);border:1px solid var(--line);border-radius:8px;
+    padding:5px 7px;font-size:12px;display:flex;justify-content:space-between;gap:6px}
+  .rg b{color:var(--muted);font-weight:600}
+  .rg span{color:var(--on);font-family:"Courier New",monospace;font-weight:700;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+  #core{position:fixed;left:-20000px;top:0;width:700px;height:640px;border:0;
+    background:#000;z-index:50}
+  #core.show{left:0;top:0;width:100vw;height:78vh}
+  #coreBar{display:none;position:fixed;left:0;top:78vh;right:0;z-index:51;
+    background:var(--panel);border-top:1px solid var(--line);padding:8px 12px}
+  #coreBar.show{display:flex;gap:8px;justify-content:flex-end}
+  #coreBar button{background:#202834;color:var(--txt);border:1px solid var(--line);
+    border-radius:9px;padding:9px 14px;font-size:14px}
 </style>
 </head>
 <body>
+
 <header>
-  <h1>МК-61 · оболочка v5</h1>
-  <button id="kernel">Ядро</button>
-  <button id="on">ВКЛ</button>
-  <button id="reload">Обновить</button>
+  <div class="t">МК-61 · оболочка</div>
+  <button id="btnPwr">ВКЛ</button>
+  <button id="btnCore">Ядро</button>
+  <button id="btnReload">Обновить</button>
 </header>
 
-<p class="cap">ИНДИКАТОР</p>
-<div id="indwrap"><div id="ind"></div></div>
-<div id="diag">ядро: загрузка…</div>
+<div id="indWrap"><div id="ind"></div></div>
+<div id="diag">загрузка…</div>
 
-<p class="cap">КЛАВИАТУРА</p>
+<div class="lbl">Клавиатура</div>
 <div id="keys"></div>
 
-<p class="cap">РЕГИСТРЫ</p>
+<div class="lbl">Регистры</div>
 <div id="regs"></div>
 
-<div id="msg">Загружаю ядро…</div>
-<iframe id="engine" title="движок"></iframe>
+<iframe id="core" title="ядро эмулятора"></iframe>
+<div id="coreBar"><button id="btnCoreClose">Закрыть ядро</button></div>
 
 <script>
 (function(){
   'use strict';
 
-  var VERSION = 5;
-
-  /* координаты сверены с разметкой оригинала построчно */
-  var K = [
-    ['F','11;9','f',''],      ['→','7;9','t','x<0'],   ['←','9;9','t','x=0'],
-    ['В/О','4;9','t','x≥0'],  ['С/П','2;9','t','x≠0'],
-    ['K','10;9','kk',''],     ['П→X','8;9','t','L0'],  ['X→П','6;9','t','L1'],
-    ['БП','3;9','t','L2'],    ['ПП','5;9','t','L3'],
-    ['7','9;1','','sin'],     ['8','10;1','','cos'],   ['9','11;1','','tg'],
-    ['−','3;8','','√'],       ['÷','5;8','','1/x'],
-    ['4','6;1','','sin⁻¹'],   ['5','7;1','','cos⁻¹'],  ['6','8;1','','tg⁻¹'],
-    ['+','2;8','','π'],       ['×','4;8','','x²'],
-    ['1','3;1','','eˣ'],      ['2','4;1','','lg'],      ['3','5;1','','ln'],
-    ['↔','6;8','','xʸ'],      ['В↑','11;8','','Вx'],
-    ['0','2;1','','10ˣ'],     [',','7;8','',''],        ['/−/','8;8','','АВТ'],
-    ['ВП','9;8','','ПРГ'],    ['Cx','10;8','cx','']
+  var DIR = 'https://cdn.jsdelivr.net/gh/greagre/emulator@main/';
+  var SRC = [
+    {url:'./emulator.html', name:'локально'},
+    {url:DIR+'emulator.html', name:'jsDelivr'}
   ];
+  var KEY = 'mk61_core_html_v1';
 
-  var fr    = document.getElementById('engine');
-  var msg   = document.getElementById('msg');
-  var ind   = document.getElementById('ind');
-  var keys  = document.getElementById('keys');
-  var regs  = document.getElementById('regs');
+  var frame = document.getElementById('core');
   var diag  = document.getElementById('diag');
-  var doc   = null;
-  var win   = null;
-  var timer = null;
-  var presses = 0;
+  var indEl = document.getElementById('ind');
+  var keysEl= document.getElementById('keys');
+  var regsEl= document.getElementById('regs');
 
-  var cells = [];
-  for (var i = 0; i < 12; i++) {
-    var d = document.createElement('div');
-    d.className = 'off';
-    d.textContent = '8';
-    ind.appendChild(d);
-    cells.push(d);
-  }
+  var win = null, doc = null, ready = false, presses = 0, srcName = '';
 
-  K.forEach(function(k){
-    var b = document.createElement('button');
-    b.className = 'k ' + k[2];
-    b.type = 'button';
-    b.setAttribute('data-xy', k[1]);
-    if (k[3]) {
-      var s = document.createElement('small');
-      s.textContent = k[3];
-      b.appendChild(s);
-    }
-    var t = document.createElement('span');
-    t.textContent = k[0];
-    b.appendChild(t);
-    b.addEventListener('click', function(){ press(k[1]); });
-    keys.appendChild(b);
-  });
+  /* ---------- клавиатура: координаты из разметки корпуса МК-61 ---------- */
+  var KEYS = [
+    {x:11,y:9, t:'F',    cls:'f'},
+    {x:7, y:9, t:'→',    s:'x<0', cls:'fn'},
+    {x:9, y:9, t:'←',    s:'x=0', cls:'fn'},
+    {x:4, y:9, t:'В/О',  s:'x≥0', cls:'fn'},
+    {x:2, y:9, t:'С/П',  s:'x≠0', cls:'fn'},
 
-  var R = [
-    ['X','С_1'], ['Y','С_2'], ['Z','С_3'], ['T','С_4'], ['X1','С_0'],
-    ['R0','Р0'], ['R1','Р1'], ['R2','Р2'], ['R3','Р3'], ['R4','Р4'],
-    ['R5','Р5'], ['R6','Р6'], ['R7','Р7'], ['R8','Р8'], ['R9','Р9'],
-    ['A','Р10'], ['B','Р11'], ['C','Р12'], ['D','Р13'], ['E','Р14'],
-    ['СК','СК']
+    {x:10,y:9, t:'K',    cls:'k'},
+    {x:8, y:9, t:'П→X',  s:'L0',  cls:'fn'},
+    {x:6, y:9, t:'X→П',  s:'L1',  cls:'fn'},
+    {x:3, y:9, t:'БП',   s:'L2',  cls:'fn'},
+    {x:5, y:9, t:'ПП',   s:'L3',  cls:'fn'},
+
+    {x:9, y:1, t:'7',    s:'sin'},
+    {x:10,y:1, t:'8',    s:'cos'},
+    {x:11,y:1, t:'9',    s:'tg'},
+    {x:3, y:8, t:'−',    s:'√'},
+    {x:5, y:8, t:'÷',    s:'1/x'},
+
+    {x:6, y:1, t:'4',    s:'sin⁻¹'},
+    {x:7, y:1, t:'5',    s:'cos⁻¹'},
+    {x:8, y:1, t:'6',    s:'tg⁻¹'},
+    {x:2, y:8, t:'+',    s:'π'},
+    {x:4, y:8, t:'×',    s:'x²'},
+
+    {x:3, y:1, t:'1',    s:'eˣ'},
+    {x:4, y:1, t:'2',    s:'lg'},
+    {x:5, y:1, t:'3',    s:'ln'},
+    {x:6, y:8, t:'↔',    s:'xʸ'},
+    {x:11,y:8, t:'В↑',   s:'Вx'},
+
+    {x:2, y:1, t:'0',    s:'10ˣ'},
+    {x:7, y:8, t:',',    s:''},
+    {x:8, y:8, t:'/−/',  s:'АВТ'},
+    {x:9, y:8, t:'ВП',   s:'ПРГ'},
+    {x:10,y:8, t:'Cx',   cls:'cx'}
   ];
-  var rpairs = R.map(function(r){
-    var s = document.createElement('span');
-    var lab = document.createElement('i');
-    lab.textContent = r[0] + ':';
-    lab.style.fontStyle = 'normal';
-    lab.style.opacity = '.75';
-    var val = document.createElement('b');
-    val.textContent = '';
-    s.appendChild(lab); s.appendChild(val);
-    regs.appendChild(s);
-    return { id: r[1], el: val };
-  });
 
-  /* ---------- где живой корпус ----------
-     В emulator.html корпуса (#МК-61, #Б3-34, #МК-54, #МК-56)
-     лежат скрытыми заготовками. Рабочая копия вставляется
-     скриптом в пустую ячейку #Калькулятор. Ищем её там. */
-  function activeRoot(){
+  function buildKeys(){
+    var frag = document.createDocumentFragment();
+    KEYS.forEach(function(k){
+      var b = document.createElement('button');
+      b.className = 'k' + (k.cls ? ' ' + k.cls : '');
+      b.type = 'button';
+      if (k.s) { var s = document.createElement('span'); s.className='s'; s.textContent=k.s; b.appendChild(s); }
+      b.appendChild(document.createTextNode(k.t));
+      b.addEventListener('click', function(){ press(k.x, k.y); });
+      frag.appendChild(b);
+    });
+    keysEl.appendChild(frag);
+  }
+
+  /* ---------- работа с ядром ---------- */
+  function vis(el){
+    if (!el) return false;
+    var r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  }
+  function pick(name){
     if (!doc) return null;
-    var c = doc.getElementById('Калькулятор');
-    if (c && znCount(c) >= 12) return c;
-
-    var nodes = doc.querySelectorAll('div, td');
-    for (var i = 0; i < nodes.length; i++) {
-      var n = nodes[i];
-      if (znCount(n) >= 12 && n.querySelectorAll('[data-кнопка]').length >= 20) return n;
-    }
-    return c || doc.body;
+    var list = doc.querySelectorAll('[data-название="' + name + '"]');
+    for (var i=0;i<list.length;i++) if (vis(list[i])) return list[i];
+    return list[0] || null;
   }
-
-  /* сколько знакомест внутри узла — по любому из признаков */
-  function znCount(root){
-    if (!root) return 0;
-    var a = root.querySelectorAll('[data-название^="Знакоместо_"]').length;
-    if (a >= 12) return a;
-    var b = root.querySelectorAll('.Знакоместо, .знакоместо').length;
-    return b;
+  function pickId(id){
+    if (!doc) return null;
+    var list = doc.querySelectorAll('[id="' + id + '"]');
+    for (var i=0;i<list.length;i++) if (vis(list[i])) return list[i];
+    return list[0] || null;
   }
-
-  function modelName(root){
-    if (!root) return '—';
-    var ids = ['МК-61','Б3-34','МК-54','МК-56','Феликс-М','НЛ-10М','Счёты'];
-    for (var i = 0; i < ids.length; i++) {
-      if (root.querySelector('#' + ids[i].replace(/([^\w\u0400-\u04FF-])/g, '\\$1'))) return ids[i];
-    }
-    if (root.id === 'Калькулятор') {
-      var any = root.firstElementChild;
-      if (any && any.id) return any.id;
-    }
-    return root.id || '?';
+  function pickBtn(x, y){
+    if (!doc) return null;
+    var list = doc.querySelectorAll('[data-кнопка="' + x + ';' + y + '"]');
+    for (var i=0;i<list.length;i++) if (vis(list[i])) return list[i];
+    return list[0] || null;
   }
+  function srcOf(el){ return (el && el.getAttribute('src')) || ''; }
 
-  /* ---------- чтение значения из знакоместа ----------
-     у оригинала это может быть input (value) или поле с текстом */
-  function cellText(el){
-    if (!el) return '';
-    var v = el.value;
-    if (v === undefined || v === null) v = el.textContent;
-    else if (v === '' && el.textContent && el.textContent.replace(/\s/g,'')) v = el.textContent;
-    if (v === undefined || v === null) v = '';
-    return String(v).replace(/[\s\u00a0]+/g, '');
-  }
-
-  /* ---------- поиск двенадцати знакомест ----------
-     Сначала внутри живого корпуса по data-название,
-     затем по id во всём документе, затем по классу. */
-  var znSource = '—';
-
-  function znamesta(root){
-    var out = [], used = {};
-    var i, el;
-
-    for (i = 0; i < 12; i++) {
-      el = root ? root.querySelector('[data-название="Знакоместо_' + i + '"]') : null;
-      if (el) { out.push(el); used.a = 1; continue; }
-      out.push(null);
-    }
-    if (out.filter(Boolean).length >= 12) { znSource = 'data-название'; return out; }
-
-    for (i = 0; i < 12; i++) {
-      el = doc.getElementById('Знакоместо_' + i);
-      if (el) { out[i] = el; used.b = 1; }
-    }
-    if (out.filter(Boolean).length >= 12) { znSource = 'id'; return out; }
-
-    el = root ? root.querySelectorAll('[data-название^="Знакоместо_"]') : [];
-    if (el.length >= 12) { znSource = 'data-название*'; return [].slice.call(el, 0, 12); }
-
-    el = root ? root.querySelectorAll('.Знакоместо, .знакоместо') : [];
-    if (el.length >= 12) { znSource = 'класс'; return [].slice.call(el, 0, 12); }
-
-    el = doc.querySelectorAll('.Знакоместо, .знакоместо');
-    znSource = 'класс*';
-    return [].slice.call(el, 0, 12);
-  }
-
-  /* ---------- нажатие ---------- */
-  function press(xy){
-    if (!doc) return;
-    var root = activeRoot();
-    var el = (root && root.querySelector('[data-кнопка="' + xy + '"]'))
-          || doc.querySelector('[data-кнопка="' + xy + '"]');
-    if (!el) { msg.textContent = 'В ядре не нашлась кнопка ' + xy; return; }
-    presses++;
-    try {
-      el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
-      el.dispatchEvent(new MouseEvent('mouseup',   { bubbles: true, cancelable: true }));
-      el.dispatchEvent(new MouseEvent('click',     { bubbles: true, cancelable: true }));
-    } catch (e) {}
-    setTimeout(refresh, 30);
-    setTimeout(refresh, 140);
-  }
-
-  /* ---------- чтение ---------- */
-  function refresh(){
-    if (!doc) return;
-    try {
-      var root = activeRoot();
-      var zm = znamesta(root);
-      var raw = [];
-      for (var i = 0; i < cells.length; i++) {
-        var v = cellText(zm[i]);
-        raw.push(v);
-        if (v) { cells[i].textContent = v; cells[i].className = ''; }
-        else   { cells[i].textContent = '8'; cells[i].className = 'off'; }
+  function press(x, y){
+    var el = pickBtn(x, y);
+    if (!el) { update(); return; }
+    var types = ['mousedown','mouseup','click'];
+    for (var i=0;i<types.length;i++){
+      try {
+        var ev = new win.MouseEvent(types[i], {bubbles:true, cancelable:true, view:win});
+        el.dispatchEvent(ev);
+      } catch(e){
+        try { el.click(); } catch(_){}
       }
-      rpairs.forEach(function(p){
-        var el = doc.getElementById(p.id);
-        if (!el && root) el = root.querySelector('[data-название="' + p.id + '"]');
-        var v = el ? cellText(el) : '—';
-        if (p.el.textContent !== v) p.el.textContent = v;
+    }
+    presses++;
+    setTimeout(update, 40);
+    setTimeout(update, 220);
+  }
+
+  /* ---------- индикатор ---------- */
+  var MARKS = {10:'−', 11:'−', 12:'E', 13:'Г', 14:'C'};
+
+  function readInd(){
+    var dig = (win && win.Цифры) || null;
+    var zpt = win && win.Картинка_Запятая;
+    var out = [];
+    for (var i=0;i<12;i++){
+      var cell = pick('Знакоместо_' + i);
+      var ch = null, lit = false;
+      if (cell && dig){
+        var k = dig.indexOf(srcOf(cell));
+        if (k >= 0 && k <= 9){ ch = String(k); lit = true; }
+        else if (k >= 10 && k <= 14){ ch = MARKS[k] || ''; lit = true; }
+      }
+      var zel = pick('Запятая_' + i);
+      var comma = !!(zel && zpt && srcOf(zel) === zpt);
+      out.push({ch:ch, lit:lit, comma:comma});
+    }
+    return out;
+  }
+
+  function renderInd(cells){
+    if (indEl.childNodes.length !== 12){
+      indEl.innerHTML = '';
+      for (var i=0;i<12;i++){
+        var d = document.createElement('div');
+        d.className = 'dg';
+        d.innerHTML = '8<i class="off">,</i>';
+        indEl.appendChild(d);
+      }
+    }
+    for (var j=0;j<12;j++){
+      var el = indEl.childNodes[j];
+      var c = cells[j];
+      el.className = 'dg' + (c.lit ? ' on' : '');
+      el.firstChild.nodeValue = c.lit ? (c.ch || ' ') : '8';
+      el.lastChild.className = c.comma ? '' : 'off';
+    }
+  }
+
+  /* ---------- регистры ---------- */
+  var REGS = [];
+  (function(){
+    for (var i=0;i<15;i++) REGS.push('Р' + i);
+    for (var j=0;j<5;j++)  REGS.push('С_' + j);
+    for (var k=0;k<5;k++)  REGS.push('В_' + k);
+    REGS.push('СК');
+  })();
+
+  function renderRegs(){
+    if (!regsEl.childNodes.length){
+      var f = document.createDocumentFragment();
+      REGS.forEach(function(id){
+        var d = document.createElement('div');
+        d.className = 'rg';
+        var b = document.createElement('b'); b.textContent = id;
+        var s = document.createElement('span'); s.textContent = '—';
+        d.appendChild(b); d.appendChild(s);
+        f.appendChild(d);
       });
-
-      var ex = zm[0];
-      var exHtml = ex ? String(ex.outerHTML || ex.tagName).slice(0, 70) : 'нет';
-      diag.textContent = 'v' + VERSION
-        + ' · ядро: ок · корпус ' + modelName(root)
-        + ' · знакомест ' + zm.filter(Boolean).length + ' (' + znSource + ')'
-        + ' · кнопок ' + (root ? root.querySelectorAll('[data-кнопка]').length : 0)
-        + ' · нажатий ' + presses
-        + '\nиндикатор «' + raw.join('') + '»'
-        + '\nпервое: ' + exHtml;
-    } catch (e) {
-      diag.textContent = 'ядро: ошибка чтения — ' + e.message;
+      regsEl.appendChild(f);
+    }
+    for (var i=0;i<REGS.length;i++){
+      var el = pickId(REGS[i]);
+      var box = regsEl.childNodes[i];
+      if (!box) continue;
+      var val = el ? (el.value !== undefined && el.value !== '' ? el.value : el.textContent) : '—';
+      box.lastChild.textContent = (val === undefined || val === null || val === '') ? '—' : String(val).trim();
     }
   }
 
-  /* ---------- питание ---------- */
-  function powerOn(){
-    if (!doc) return;
-    var root = activeRoot();
-    var p = (root && root.querySelector('[data-название="ВКЛ"]'))
-          || doc.querySelector('[data-название="ВКЛ"]')
-          || doc.querySelector('.Выключатель');
+  /* ---------- диагностика ---------- */
+  function update(){
+    if (!ready){ return; }
+    var cells = readInd();
+    renderInd(cells);
+    renderRegs();
+
+    var zn = doc.querySelectorAll('[data-название^="Знакоместо_"]').length;
+    var kn = doc.querySelectorAll('[data-кнопка]').length;
+    var has = (win && win.Цифры) ? 'да' : 'нет';
+    var text = cells.map(function(c){ return c.lit ? (c.ch || ' ') : '·'; }).join('');
+    diag.textContent = 'v7 · ' + srcName + ' · знакомест ' + zn + ' · кнопок ' + kn +
+      ' · нажатий ' + presses + ' · Цифры: ' + has + ' · индикатор «' + text + '»';
+  }
+
+  /* ---------- загрузка ядра ---------- */
+  function fetchHtml(list, idx){
+    idx = idx || 0;
+    if (idx >= list.length){ fail('все источники недоступны'); return; }
+    var one = list[idx];
+    diag.textContent = 'загружаю ' + one.name + '…';
+    var ctrl = ('AbortController' in window) ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, 30000) : null;
+
+    fetch(one.url, {cache:'force-cache', signal: ctrl ? ctrl.signal : undefined})
+      .then(function(r){
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.text();
+      })
+      .then(function(html){
+        if (timer) clearTimeout(timer);
+        if (!html || html.length < 5000) throw new Error('файл пустой или обрезан');
+        srcName = one.name;
+        try { localStorage.setItem(KEY, html); } catch(e){}
+        mount(html);
+      })
+      .catch(function(){
+        if (timer) clearTimeout(timer);
+        fetchHtml(list, idx + 1);
+      });
+  }
+
+  function mount(html){
+    // <base>, чтобы относительные пути внутри оригинала вели туда же, откуда файл
+    var base = '<base href="' + DIR + '">';
+    var doc2 = html.indexOf('<head>') >= 0
+      ? html.replace('<head>', '<head>' + base)
+      : base + html;
+    frame.srcdoc = doc2;
+    frame.onload = function(){
+      win = frame.contentWindow;
+      doc = frame.contentDocument;
+      waitCore(0);
+    };
+  }
+
+  function waitCore(n){
+    if (!doc){ return; }
+    var btns = doc.querySelectorAll('[data-кнопка]').length;
+    var cells = doc.querySelectorAll('[data-название^="Знакоместо_"]').length;
+    if (btns > 0 && cells > 0){
+      ready = true;
+      update();
+      setInterval(update, 400);
+      return;
+    }
+    if (n > 80){ fail('корпус не построился: кнопок ' + btns + ', знакомест ' + cells); return; }
+    setTimeout(function(){ waitCore(n + 1); }, 250);
+  }
+
+  function fail(msg){
+    diag.textContent = 'Не запустилось: ' + msg + '. Нажми «Обновить».';
+  }
+
+  /* ---------- кнопки оболочки ---------- */
+  document.getElementById('btnPwr').addEventListener('click', function(){
+    if (!win) return;
     try {
-      if (p && typeof win.Включить === 'function') win.Включить(p);
-      else if (p) p.click();
-      else if (typeof win.Включить === 'function') win.Включить();
-      else msg.textContent = 'Тумблер ВКЛ в ядре не найден.';
-    } catch (e) {
-      msg.textContent = 'ВКЛ: ' + e.message;
-    }
-    setTimeout(refresh, 150);
-  }
-
-  /* ---------- загрузка движка ---------- */
-  function fromCache(){
-    try { var t = localStorage.getItem('pmk61emu/html'); return t && t.indexOf('data-кнопка') > 0 ? t : null; }
-    catch (e) { return null; }
-  }
-  function toCache(t){ try { localStorage.setItem('pmk61emu/html', t); } catch (e) {} }
-
-  function getHTML(){
-    var c = fromCache();
-    if (c) return Promise.resolve(c);
-    var urls = [
-      'emulator.html',
-      'https://cdn.jsdelivr.net/gh/greagre/emulator@main/emulator.html'
-    ];
-    var i = 0;
-    function next(){
-      if (i >= urls.length) return Promise.resolve(null);
-      var u = urls[i++];
-      return fetch(u, { cache: 'force-cache' })
-        .then(function(r){ if (!r.ok) throw 0; return r.text(); })
-        .then(function(t){
-          if (!t || t.indexOf('data-кнопка') < 0) throw 0;
-          toCache(t);
-          return t;
-        })
-        .catch(next);
-    }
-    return next();
-  }
-
-  function started(){
-    msg.textContent = '';
-    refresh();
-    powerOn();
-    if (timer) clearInterval(timer);
-    timer = setInterval(refresh, 150);
-  }
-
-  function waitReady(tries){
-    var d = null;
-    try { d = fr.contentDocument; } catch (e) {}
-    if (d && d.querySelector('[data-кнопка]')) {
-      doc = d;
-      win = fr.contentWindow;
-      started();
-      return;
-    }
-    if (tries > 150) {
-      msg.textContent = 'Ядро загрузилось, но кнопки в нём не нашлись. Сообщи — поправлю поиск.';
-      diag.textContent = 'ядро: нет кнопок';
-      return;
-    }
-    setTimeout(function(){ waitReady(tries + 1); }, 100);
-  }
-
-  fr.addEventListener('load', function(){ waitReady(0); });
-
-  getHTML().then(function(html){
-    if (!html) {
-      msg.textContent = 'Не удалось получить emulator.html ни локально, ни с jsDelivr. Проверь сеть и нажми «Обновить».';
-      return;
-    }
-    msg.textContent = 'Запускаю ядро…';
-    fr.srcdoc = html;
+      if (typeof win.Включить_выключить === 'function') win.Включить_выключить();
+      else {
+        var sw = pick('ВКЛ');
+        if (sw){ sw.click(); }
+      }
+    } catch(e){}
+    setTimeout(update, 120);
+    setTimeout(update, 500);
   });
 
-  document.getElementById('on').addEventListener('click', powerOn);
-
-  document.getElementById('kernel').addEventListener('click', function(){
-    var on = fr.classList.toggle('show');
-    this.classList.toggle('on', on);
-    if (on) msg.textContent = 'Показан настоящий корпус из ядра. Ещё раз «Ядро» — спрятать.';
-    else msg.textContent = '';
+  document.getElementById('btnCore').addEventListener('click', function(){
+    frame.classList.add('show');
+    document.getElementById('coreBar').classList.add('show');
+  });
+  document.getElementById('btnCoreClose').addEventListener('click', function(){
+    frame.classList.remove('show');
+    document.getElementById('coreBar').classList.remove('show');
   });
 
-  document.getElementById('reload').addEventListener('click', function(){
-    try { localStorage.removeItem('pmk61emu/html'); } catch (e) {}
+  document.getElementById('btnReload').addEventListener('click', function(){
+    try { localStorage.removeItem(KEY); } catch(e){}
     location.reload();
   });
+
+  /* ---------- старт ---------- */
+  buildKeys();
+  (function(){
+    var cached = null;
+    try { cached = localStorage.getItem(KEY); } catch(e){}
+    if (cached && cached.length > 5000){
+      srcName = 'из памяти';
+      mount(cached);
+    } else {
+      fetchHtml(SRC, 0);
+    }
+  })();
 })();
 </script>
 </body>
