@@ -92,10 +92,10 @@
 
   var DIR = 'https://cdn.jsdelivr.net/gh/greagre/emulator@main/';
   var SRC = [
-    {url:'./emulator.html', name:'локально'},
+    {url:'./emulator.html?v=8', name:'локально'},
     {url:DIR+'emulator.html', name:'jsDelivr'}
   ];
-  var KEY = 'mk61_core_html_v1';
+  var KEY = 'mk61_core_html_v2';
 
   var frame = document.getElementById('core');
   var diag  = document.getElementById('diag');
@@ -103,9 +103,9 @@
   var keysEl= document.getElementById('keys');
   var regsEl= document.getElementById('regs');
 
-  var win = null, doc = null, ready = false, presses = 0, srcName = '';
+  var win = null, doc = null, root = null, ready = false, presses = 0, srcName = '';
 
-  /* ---------- клавиатура: координаты из разметки корпуса МК-61 ---------- */
+  /* ---------- клавиатура ---------- */
   var KEYS = [
     {x:11,y:9, t:'F',    cls:'f'},
     {x:7, y:9, t:'→',    s:'x<0', cls:'fn'},
@@ -158,31 +158,125 @@
     keysEl.appendChild(frag);
   }
 
-  /* ---------- работа с ядром ---------- */
+  /* ---------- доступ к внутренностям ядра ---------- */
+  function coreEval(expr){
+    try { return win.eval(expr); } catch(e){ return undefined; }
+  }
+  function coreCall(fn){
+    try {
+      if (win && typeof win[fn] === 'function') { win[fn](); return true; }
+    } catch(e){}
+    try {
+      var r = coreEval(fn + ' ? ' + fn + '() : false');
+      return r !== undefined && r !== false;
+    } catch(e){}
+    return false;
+  }
+
+  var _digits = null, _digitsHow = '', _comma = null, _map = null;
+
+  function digits(){
+    if (_digits) return _digits;
+    var d = null;
+    try { d = win && win.Цифры; } catch(e){}
+    if (Array.isArray(d) && d.length) { _digits = d; _digitsHow = 'win'; return d; }
+    d = coreEval('typeof Цифры !== "undefined" ? Цифры : null');
+    if (Array.isArray(d) && d.length) { _digits = d; _digitsHow = 'eval'; return d; }
+    _digitsHow = 'нет';
+    return null;
+  }
+
+  function digitMap(){
+    if (_map) return _map;
+    var d = digits();
+    if (!d) return null;
+    var m = {};
+    for (var i=0;i<d.length;i++){
+      var s = String(d[i] || '');
+      if (!s) continue;
+      m[s.length + '|' + s.slice(-48)] = i;
+    }
+    _map = m;
+    return m;
+  }
+
+  function commaPic(){
+    if (_comma) return _comma;
+    try { if (typeof win.Картинка_Запятая === 'string') { _comma = win.Картинка_Запятая; return _comma; } } catch(e){}
+    var c = coreEval('typeof Картинка_Запятая !== "undefined" ? Картинка_Запятая : null');
+    if (typeof c === 'string') { _comma = c; return c; }
+    return null;
+  }
+
+  /* ---------- живой корпус ---------- */
   function vis(el){
     if (!el) return false;
     var r = el.getBoundingClientRect();
     return r.width > 0 && r.height > 0;
   }
+
+  function findRoot(){
+    if (!doc) return null;
+    var anchors = doc.querySelectorAll('[data-название="Знакоместо_0"], .разряд, .Знакоместо');
+    for (var i=0;i<anchors.length;i++){
+      var a = anchors[i];
+      if (!vis(a)) continue;
+      var p = a.parentNode;
+      while (p && p !== doc.body && p !== doc.documentElement){
+        if (p.querySelectorAll('[data-кнопка]').length >= 20) return p;
+        p = p.parentNode;
+      }
+    }
+    var kb = doc.querySelectorAll('[data-кнопка]');
+    for (var j=0;j<kb.length;j++){
+      if (!vis(kb[j])) continue;
+      var q = kb[j].parentNode;
+      while (q && q !== doc.body && q !== doc.documentElement){
+        if (q.querySelectorAll('[data-название^="Знакоместо_"]').length >= 10) return q;
+        q = q.parentNode;
+      }
+    }
+    return null;
+  }
+
+  function scopes(){
+    var out = [];
+    if (root) out.push(root);
+    if (doc) out.push(doc);
+    return out;
+  }
+
   function pick(name){
-    if (!doc) return null;
-    var list = doc.querySelectorAll('[data-название="' + name + '"]');
-    for (var i=0;i<list.length;i++) if (vis(list[i])) return list[i];
-    return list[0] || null;
+    var sc = scopes();
+    for (var s=0;s<sc.length;s++){
+      var list = sc[s].querySelectorAll('[data-название="' + name + '"]');
+      for (var i=0;i<list.length;i++) if (vis(list[i])) return list[i];
+      if (list.length) return list[0];
+    }
+    return null;
   }
+
   function pickId(id){
-    if (!doc) return null;
-    var list = doc.querySelectorAll('[id="' + id + '"]');
-    for (var i=0;i<list.length;i++) if (vis(list[i])) return list[i];
-    return list[0] || null;
+    var sc = scopes();
+    for (var s=0;s<sc.length;s++){
+      var list = sc[s].querySelectorAll('[id="' + id + '"]');
+      for (var i=0;i<list.length;i++) if (vis(list[i])) return list[i];
+      if (list.length) return list[0];
+    }
+    return null;
   }
+
   function pickBtn(x, y){
-    if (!doc) return null;
-    var list = doc.querySelectorAll('[data-кнопка="' + x + ';' + y + '"]');
-    for (var i=0;i<list.length;i++) if (vis(list[i])) return list[i];
-    return list[0] || null;
+    var sc = scopes();
+    for (var s=0;s<sc.length;s++){
+      var list = sc[s].querySelectorAll('[data-кнопка="' + x + ';' + y + '"]');
+      for (var i=0;i<list.length;i++) if (vis(list[i])) return list[i];
+      if (list.length) return list[0];
+    }
+    return null;
   }
-  function srcOf(el){ return (el && el.getAttribute('src')) || ''; }
+
+  function srcOf(el){ return (el && (el.getAttribute('src') || el.src)) || ''; }
 
   function press(x, y){
     var el = pickBtn(x, y);
@@ -202,23 +296,36 @@
   }
 
   /* ---------- индикатор ---------- */
-  var MARKS = {10:'−', 11:'−', 12:'E', 13:'Г', 14:'C'};
+  var MARKS = {10:'−', 11:'E', 12:'Г', 13:'C', 14:' '};
 
   function readInd(){
-    var dig = (win && win.Цифры) || null;
-    var zpt = win && win.Картинка_Запятая;
+    var map = digitMap();
     var out = [];
     for (var i=0;i<12;i++){
       var cell = pick('Знакоместо_' + i);
-      var ch = null, lit = false;
-      if (cell && dig){
-        var k = dig.indexOf(srcOf(cell));
-        if (k >= 0 && k <= 9){ ch = String(k); lit = true; }
-        else if (k >= 10 && k <= 14){ ch = MARKS[k] || ''; lit = true; }
+      var ch = null, lit = false, raw = '';
+      if (cell){
+        raw = srcOf(cell);
+        if (map && raw){
+          var key = raw.length + '|' + raw.slice(-48);
+          var k = map[key];
+          if (k !== undefined){
+            if (k <= 9) { ch = String(k); lit = true; }
+            else if (k <= 14) { ch = MARKS[k] || ' '; lit = true; }
+            // 15 и выше — погашено
+          } else {
+            var alt = cell.getAttribute('alt') || cell.getAttribute('data-цифра') || '';
+            if (alt) { ch = String(alt).slice(0,1); lit = true; }
+          }
+        } else {
+          var alt2 = cell.getAttribute('alt') || cell.getAttribute('data-цифра') || '';
+          if (alt2) { ch = String(alt2).slice(0,1); lit = true; }
+        }
       }
       var zel = pick('Запятая_' + i);
-      var comma = !!(zel && zpt && srcOf(zel) === zpt);
-      out.push({ch:ch, lit:lit, comma:comma});
+      var cp = commaPic();
+      var comma = !!(zel && cp && srcOf(zel) === cp);
+      out.push({ch:ch, lit:lit, comma:comma, raw:raw});
     }
     return out;
   }
@@ -275,17 +382,23 @@
 
   /* ---------- диагностика ---------- */
   function update(){
-    if (!ready){ return; }
+    if (!ready) return;
+    root = root || findRoot();
+
     var cells = readInd();
     renderInd(cells);
     renderRegs();
 
-    var zn = doc.querySelectorAll('[data-название^="Знакоместо_"]').length;
-    var kn = doc.querySelectorAll('[data-кнопка]').length;
-    var has = (win && win.Цифры) ? 'да' : 'нет';
+    var zn = root ? root.querySelectorAll('[data-название^="Знакоместо_"]').length
+                  : doc.querySelectorAll('[data-название^="Знакоместо_"]').length;
+    var kn = root ? root.querySelectorAll('[data-кнопка]').length
+                  : doc.querySelectorAll('[data-кнопка]').length;
     var text = cells.map(function(c){ return c.lit ? (c.ch || ' ') : '·'; }).join('');
-    diag.textContent = 'v7 · ' + srcName + ' · знакомест ' + zn + ' · кнопок ' + kn +
-      ' · нажатий ' + presses + ' · Цифры: ' + has + ' · индикатор «' + text + '»';
+    var raw0 = cells[0] && cells[0].raw ? cells[0].raw.slice(0, 42) : '—';
+
+    diag.textContent = 'v8 · ' + srcName + ' · корпус: ' + (root ? 'найден' : 'нет') +
+      ' · знакомест ' + zn + ' · кнопок ' + kn + ' · нажатий ' + presses +
+      ' · Цифры: ' + (_digitsHow || '…') + ' · индикатор «' + text + '» · src: ' + raw0;
   }
 
   /* ---------- загрузка ядра ---------- */
@@ -316,7 +429,6 @@
   }
 
   function mount(html){
-    // <base>, чтобы относительные пути внутри оригинала вели туда же, откуда файл
     var base = '<base href="' + DIR + '">';
     var doc2 = html.indexOf('<head>') >= 0
       ? html.replace('<head>', '<head>' + base)
@@ -335,8 +447,9 @@
     var cells = doc.querySelectorAll('[data-название^="Знакоместо_"]').length;
     if (btns > 0 && cells > 0){
       ready = true;
+      root = findRoot();
       update();
-      setInterval(update, 400);
+      setInterval(update, 350);
       return;
     }
     if (n > 80){ fail('корпус не построился: кнопок ' + btns + ', знакомест ' + cells); return; }
@@ -350,13 +463,10 @@
   /* ---------- кнопки оболочки ---------- */
   document.getElementById('btnPwr').addEventListener('click', function(){
     if (!win) return;
-    try {
-      if (typeof win.Включить_выключить === 'function') win.Включить_выключить();
-      else {
-        var sw = pick('ВКЛ');
-        if (sw){ sw.click(); }
-      }
-    } catch(e){}
+    if (!coreCall('Включить_выключить')){
+      var sw = pick('ВКЛ');
+      if (sw) { try { sw.click(); } catch(e){} }
+    }
     setTimeout(update, 120);
     setTimeout(update, 500);
   });
